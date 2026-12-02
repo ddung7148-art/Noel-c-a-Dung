@@ -266,7 +266,7 @@
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200 text-xs sm:text-sm font-medium mb-2">
           <span>✦</span>
-          <span>Mùa Giáng Sinh Ấm Áp &amp; Nhẹ Nhõm</span>
+          <span>Mùa Giáng Sinh Ấm Áp & Nhẹ Nhõm</span>
         </div>
         <h1 class="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight text-amber-50 leading-tight">
           Cây Thông cho người Overthinking
@@ -713,7 +713,7 @@
             <!-- Kiểu dáng / Màu sắc Patch -->
             <div>
               <span class="block text-xs sm:text-sm font-medium text-amber-100 mb-2">
-                Màu sắc &amp; kiểu dáng Patch
+                Màu sắc & kiểu dáng Patch
               </span>
               <div id="theme-selector" class="grid grid-cols-2 gap-2.5">
                 <button
@@ -1092,9 +1092,6 @@
       const lightsLabel = document.getElementById('lights-label');
       const treeLightsGroup = document.getElementById('tree-lights-group');
 
-      /**
-       * Hiển thị thông báo ngắn gọn ở góc màn hình
-       */
       function showToast(text, icon = '🎄') {
         const banner = document.getElementById('toast-banner');
         const toastText = document.getElementById('toast-text');
@@ -1111,9 +1108,6 @@
         }, 3200);
       }
 
-      /**
-       * Cập nhật huy hiệu trạng thái máy chủ chung & thanh chẩn đoán khi fallback
-       */
       function setSyncStatus(mode, detailMessageText = '') {
         if (mode === 'online') {
           isOnlineShared = true;
@@ -1141,9 +1135,6 @@
         }
       }
 
-      /**
-       * Đọc dữ liệu cục bộ & danh sách id đã ẩn trên thiết bị hiện tại
-       */
       function loadLocalFallbackData() {
         try {
           const rawHidden = localStorage.getItem(HIDDEN_LOCAL_IDS_KEY);
@@ -1201,9 +1192,6 @@
         }
       }
 
-      /**
-       * Chuyển đổi Firestore Timestamp / Date / số thành mili-giây để sắp xếp ổn định
-       */
       function extractCreatedAtMs(createdAtField, fallbackMs = 0) {
         if (!createdAtField) return fallbackMs;
         try {
@@ -1223,9 +1211,6 @@
         }
       }
 
-      /**
-       * Định dạng thời gian tạo từ Firestore Timestamp hoặc chuỗi có sẵn
-       */
       function formatCreatedAt(createdAtField, fallbackText) {
         if (fallbackText) return fallbackText;
         if (!createdAtField) return 'Vừa treo lên cây';
@@ -1243,9 +1228,6 @@
         }
       }
 
-      /**
-       * Hợp nhất danh sách Patch (ưu tiên dữ liệu trực tuyến từ Firestore khi có)
-       */
       function recomputeMergedPatches() {
         const sourceList = isOnlineShared
           ? remotePatches
@@ -1262,9 +1244,6 @@
         }
       }
 
-      /**
-       * Kiểm tra xem Patch có khớp với bộ lọc biểu tượng và từ khóa tìm kiếm không
-       */
       function matchesFilterAndSearch(patch) {
         if (activeFilter !== 'ALL' && patch.icon !== activeFilter) {
           return false;
@@ -1276,9 +1255,6 @@
         return haystack.includes(q);
       }
 
-      /**
-       * Tìm vị trí treo phù hợp trên cây thông sao cho ít chồng chéo nhất
-       */
       function pickBestSlotIndex() {
         const usedCounts = new Array(TREE_ANCHOR_SLOTS.length).fill(0);
         patches.forEach((p) => {
@@ -1300,9 +1276,6 @@
         return candidates[Math.floor(Math.random() * candidates.length)];
       }
 
-      /**
-       * Tính tọa độ (x%, y%) và độ nghiêng cho từng Patch trên cây thông
-       */
       function getPatchCoords(patch, index) {
         const slotIdx =
           typeof patch.slotIndex === 'number' && patch.slotIndex >= 0 && patch.slotIndex < TREE_ANCHOR_SLOTS.length
@@ -1326,9 +1299,6 @@
         };
       }
 
-      /**
-       * Render các Patch thu nhỏ lên cây thông
-       */
       function renderTreePatches() {
         patchesLayer.innerHTML = '';
         patchCountBadge.textContent = String(patches.length);
@@ -1371,9 +1341,6 @@
         });
       }
 
-      /**
-       * Cập nhật thẻ xem chi tiết Patch đang chọn
-       */
       function updateDetailCard() {
         const patch = patches.find((p) => p.id === selectedPatchId) || patches[patches.length - 1] || null;
 
@@ -1400,9 +1367,6 @@
         detailDeleteBtn.classList.remove('hidden');
       }
 
-      /**
-       * Chọn một Patch để hiển thị chi tiết và làm nổi bật
-       */
       function selectPatch(patchId, scrollOnMobile = false) {
         selectedPatchId = patchId;
         updateDetailCard();
@@ -1423,9 +1387,6 @@
         }
       }
 
-      /**
-       * Render danh sách lời chúc theo bộ lọc biểu tượng & từ khóa tìm kiếm
-       */
       function renderWishesList() {
         const filtered = [...patches].reverse().filter(matchesFilterAndSearch);
         wishesListEl.innerHTML = '';
@@ -1506,9 +1467,6 @@
         });
       }
 
-      /**
-       * Gỡ patch khỏi góc nhìn hiện tại (an toàn cho máy chủ chung, không xóa dữ liệu chung của người khác)
-       */
       function hidePatchLocally(patchId) {
         const target = patches.find((p) => p.id === patchId);
         if (!target) return;
@@ -1529,9 +1487,6 @@
         showToast(`Đã gỡ Patch của "${target.sender}" khỏi góc nhìn của bạn.`, '🍃');
       }
 
-      /**
-       * Làm mới toàn bộ giao diện cây thông, chi tiết và danh sách
-       */
       function refreshAllViews() {
         recomputeMergedPatches();
         renderTreePatches();
@@ -1539,9 +1494,6 @@
         renderWishesList();
       }
 
-      /**
-       * Đồng bộ giao diện xem trước Patch trực tiếp khi người dùng nhập liệu
-       */
       function updateLivePreview() {
         const rawName = senderInput.value.trim();
         previewSender.textContent = rawName || 'Người gửi';
@@ -1551,9 +1503,6 @@
         charCounter.textContent = `${messageInput.value.length}/220`;
       }
 
-      /**
-       * Thiết lập chọn màu sắc, biểu tượng, lọc và tìm kiếm
-       */
       function setupSelectors() {
         const themeButtons = document.querySelectorAll('.theme-option');
         themeButtons.forEach((btn) => {
@@ -1620,9 +1569,6 @@
         });
       }
 
-      /**
-       * Gọi addDoc kèm giới hạn thời gian chờ để tránh kẹt giao diện vô hạn
-       */
       function addPatchWithTimeout(db, docPayload, timeoutMs = FIRESTORE_WRITE_TIMEOUT_MS) {
         return new Promise((resolve, reject) => {
           let settled = false;
@@ -1704,10 +1650,6 @@
         }
       }
 
-      /**
-       * Gửi Patch mới lên Firestore (thử SDK trước, nếu timeout/lỗi kênh thì thử REST API,
-       * cuối cùng mới fallback sang localStorage)
-       */
       async function createNewPatch(payload) {
         const docFields = {
           sender: payload.sender,
@@ -1783,9 +1725,6 @@
         showToast(`Đã treo Patch của "${payload.sender}" (chế độ cục bộ)!`, payload.icon);
       }
 
-      /**
-       * Xử lý sự kiện form tạo Patch và các nút điều khiển
-       */
       function setupFormEvents() {
         senderInput.addEventListener('input', () => {
           formError.classList.add('hidden');
@@ -1916,9 +1855,6 @@
         });
       }
 
-      /**
-       * Thiết lập công tắc bật/tắt tuyết rơi và đèn nháy
-       */
       function setupEffectToggles() {
         toggleSnowBtn.addEventListener('click', () => {
           snowEnabled = !snowEnabled;
@@ -1937,9 +1873,6 @@
         });
       }
 
-      /**
-       * Hiệu ứng tuyết rơi nhẹ nhàng trên Canvas, tự động co giãn theo kích thước màn hình
-       */
       function initSnowfall() {
         const ctx = snowCanvas.getContext('2d');
         if (!ctx) return;
@@ -2004,9 +1937,6 @@
         requestAnimationFrame(tick);
       }
 
-      /**
-       * Kết nối Firebase Auth (Anonymous) & Firestore Realtime (onSnapshot)
-       */
       function connectFirebaseRealtime() {
         if (typeof unsubscribeFirestore === 'function') {
           unsubscribeFirestore();
