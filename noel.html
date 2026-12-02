@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cây Thông Noel — Gửi Gắm Lời Chúc Ấm Áp</title>
+  <title>Cây Thông cho người Overthinking — Gửi Gắm Suy Nghĩ Ấm Áp</title>
 
   <!-- Tải Tailwind CSS qua CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -261,13 +261,13 @@
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200 text-xs sm:text-sm font-medium mb-2">
           <span>✦</span>
-          <span>Mùa Giáng Sinh Ấm Áp &amp; Sẻ Chia</span>
+          <span>Mùa Giáng Sinh Ấm Áp &amp; Nhẹ Nhõm</span>
         </div>
         <h1 class="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight text-amber-50 leading-tight">
-          Cây Thông Noel Lời Chúc
+          Cây Thông cho người Overthinking
         </h1>
         <p class="text-slate-300 text-sm sm:text-base mt-1 max-w-2xl">
-          Tạo một <span class="text-amber-300 font-medium">Patch lời chúc</span> mang dấu ấn riêng của bạn và treo lên tán cây thông. Chạm hoặc di chuột vào từng patch để đọc trọn vẹn yêu thương.
+          Gói ghém những suy nghĩ vòng vo thành một <span class="text-amber-300 font-medium">Patch nhỏ</span> và treo lên tán cây thông Noel. Chạm hoặc di chuột vào từng patch để đọc và thả lỏng một chút nhé.
         </p>
       </div>
 
@@ -324,7 +324,7 @@
           <div class="flex items-center justify-between px-2 sm:px-3 mb-2">
             <div class="flex items-center gap-2 text-xs sm:text-sm text-amber-200/90">
               <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse"></span>
-              <span>Đang treo <strong id="patch-count-badge" class="text-amber-300 font-semibold">0</strong> Patch lời chúc</span>
+              <span>Đang treo <strong id="patch-count-badge" class="text-amber-300 font-semibold">0</strong> Patch suy nghĩ</span>
             </div>
             <span class="text-[11px] sm:text-xs text-slate-300/80">
               Nhấn vào Patch để xem chi tiết
@@ -587,31 +587,31 @@
             </div>
 
             <p id="detail-message" class="mt-3 text-sm sm:text-base text-slate-200 leading-relaxed italic">
-              “Nhấn vào bất kỳ thẻ patch nhỏ nào treo trên cây thông Noel để đọc lời chúc ấm áp.”
+              “Nhấn vào bất kỳ thẻ patch nhỏ nào treo trên cây thông để đọc một dòng tâm sự hay lời vỗ về dịu dàng.”
             </p>
             <div id="detail-time" class="mt-2.5 text-xs text-slate-400"></div>
           </div>
         </div>
       </section>
 
-      <!-- Cột phải: Bảng tạo Patch mới & Danh sách lời chúc -->
+      <!-- Cột phải: Bảng tạo Patch mới & Danh sách suy nghĩ -->
       <aside id="creator-panel" class="lg:col-span-5 flex flex-col gap-6">
-        <!-- Form tạo Patch lời chúc -->
+        <!-- Form tạo Patch -->
         <div class="glass-card rounded-3xl p-5 sm:p-6">
           <div class="flex items-center justify-between gap-2 mb-4">
             <div>
               <h2 class="font-display text-xl sm:text-2xl font-bold text-amber-50">
-                Tạo Patch Lời Chúc
+                Tạo Patch Cho Riêng Bạn
               </h2>
               <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
-                Lời chúc sẽ tự động thu nhỏ và treo lên cây thông.
+                Thả một suy nghĩ hay lời nhắn nhỏ lên cây thông để bớt nặng lòng.
               </p>
             </div>
             <button
               id="random-wish-btn"
               type="button"
               class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-300/30 transition cursor-pointer shrink-0"
-              title="Điền nhanh một lời chúc gợi ý"
+              title="Điền nhanh một lời vỗ về gợi ý"
             >
               🎲 Gợi ý
             </button>
@@ -646,7 +646,7 @@
             <div>
               <div class="flex items-center justify-between mb-1.5">
                 <label for="message-input" class="block text-xs sm:text-sm font-medium text-amber-100">
-                  Lời chúc Giáng Sinh <span class="text-rose-400">*</span>
+                  Điều bạn đang nghĩ / Lời vỗ về <span class="text-rose-400">*</span>
                 </label>
                 <span id="char-counter" class="text-xs text-slate-400">0/160</span>
               </div>
@@ -655,7 +655,7 @@
                 name="message"
                 rows="3"
                 maxlength="160"
-                placeholder="Chúc mọi người một mùa Giáng Sinh an lành, ấm áp và tràn ngập niềm vui..."
+                placeholder="Hôm nay mình đã cố gắng đủ rồi. Không cần giải quyết hết mọi thứ ngay đêm nay đâu..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 placeholder-slate-400 outline-none transition resize-none"
               ></textarea>
             </div>
@@ -746,15 +746,15 @@
           </form>
         </div>
 
-        <!-- Danh sách tất cả lời chúc & lọc theo biểu tượng/màu -->
+        <!-- Danh sách tất cả suy nghĩ & lọc theo biểu tượng -->
         <div class="glass-card rounded-3xl p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h2 class="font-display text-lg sm:text-xl font-bold text-amber-50">
-                Danh Sách Lời Chúc
+                Danh Sách Patch Đang Treo
               </h2>
               <p class="text-xs text-slate-300">
-                Duyệt nhanh các lời chúc đang treo trên cây.
+                Duyệt nhanh các patch đang nằm trên tán cây thông.
               </p>
             </div>
             <button
@@ -800,7 +800,7 @@
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'noel_tree_patches_v1';
+      const STORAGE_KEY = 'overthinking_tree_patches_v1';
 
       // Cấu hình nhãn tiếng Việt cho từng kiểu màu Patch
       const THEME_LABELS = {
@@ -839,12 +839,12 @@
         { x: 78, y: 77, rot: 10 },
       ];
 
-      // Danh sách lời chúc mẫu ban đầu để cây thông có sức sống ngay khi mở trang
+      // Danh sách ghi chú mẫu dịu dàng cho người hay suy nghĩ nhiều trong mùa Giáng Sinh
       const SAMPLE_PATCHES = [
         {
           id: 'sample-1',
           sender: 'Minh Anh',
-          message: 'Chúc cả nhà mình một mùa Giáng Sinh an lành, ấm áp bên nhau và năm mới vạn sự như ý!',
+          message: 'Hôm nay mình đã cố gắng rất nhiều rồi. Mùa Noel này xin phép tạm gác vài chuyện chưa có lời giải.',
           theme: 'crimson',
           icon: '🎄',
           createdAt: 'Đêm Giáng Sinh',
@@ -852,7 +852,7 @@
         {
           id: 'sample-2',
           sender: 'Khánh Vy',
-          message: 'Mong rằng ánh đèn lấp lánh mùa Noel sẽ mang đến thật nhiều bình yên và nụ cười cho bạn.',
+          message: 'Không phải im lặng là có chuyện gì xấu đâu. Đôi khi chỉ là lòng đang cần một khoảng thở ấm áp.',
           theme: 'gold',
           icon: '⭐',
           createdAt: 'Hôm nay',
@@ -860,7 +860,7 @@
         {
           id: 'sample-3',
           sender: 'Hoàng Nam',
-          message: 'Giáng Sinh vui vẻ nhé! Chúc mọi dự định của bạn đều nở hoa rực rỡ trong mùa đông này.',
+          message: 'Tuyết rơi nhẹ thế này thì cứ đi chậm lại một nhịp cũng chẳng sao cả. Chúc bạn một đêm yên bình.',
           theme: 'pine',
           icon: '❄️',
           createdAt: 'Hôm nay',
@@ -868,15 +868,15 @@
         {
           id: 'sample-4',
           sender: 'Ẩn danh',
-          message: 'Gửi một cái ôm thật ấm áp đến những ai đang đọc lời chúc này. Chúc bạn luôn hạnh phúc!',
+          message: 'Gửi một cái ôm thật khẽ cho những cái đầu hay nghĩ xa. Bạn đang làm tốt hơn bạn tự nhận nhiều lắm.',
           theme: 'cream',
           icon: '❤️',
           createdAt: 'Vừa xong',
         },
         {
           id: 'sample-5',
-          sender: 'Gia đình Phương Thảo',
-          message: 'Tiếng chuông ngân vang mang theo may mắn, sức khỏe và niềm vui trọn vẹn đến mọi nhà.',
+          sender: 'Phương Thảo',
+          message: 'Nếu câu nói lúc nãy cứ lặp lại trong đầu, hãy thử hít sâu và nhường chỗ cho tiếng chuông Giáng Sinh.',
           theme: 'crimson',
           icon: '🔔',
           createdAt: 'Vừa xong',
@@ -884,30 +884,30 @@
         {
           id: 'sample-6',
           sender: 'Tuấn Kiệt',
-          message: 'Chúc bạn nhận được thật nhiều món quà bất ngờ và những khoảnh khắc đáng nhớ mùa Noel.',
+          message: 'Món quà nhỏ cho mùa đông này: cho phép bản thân được nghỉ ngơi mà không cần thấy áy náy.',
           theme: 'pine',
           icon: '🎁',
           createdAt: 'Vừa xong',
         },
       ];
 
-      // Các lời chúc gợi ý nhanh khi nhấn nút "Gợi ý"
+      // Các lời vỗ về gợi ý nhanh khi nhấn nút "Gợi ý"
       const RANDOM_SUGGESTIONS = [
         {
           sender: 'Người bạn mùa đông',
-          message: 'Chúc bạn có một mùa Giáng Sinh ngọt ngào như ly socola nóng và ấm áp như ánh lửa hồng.',
+          message: 'Chuyện ngày mai để ngày mai tính tiếp. Tối nay cứ uống một ngụm ấm và để đầu óc được nghỉ ngơi.',
           theme: 'cream',
           icon: '❄️',
         },
         {
-          sender: 'Ngôi sao nhỏ',
-          message: 'Chúc mọi điều ước dưới ánh sao Noel của bạn sớm trở thành hiện thực!',
+          sender: 'Ánh sao nhỏ',
+          message: 'Bạn không cần phải hoàn hảo mới xứng đáng được yêu thương và đón một Giáng Sinh dịu dàng.',
           theme: 'gold',
           icon: '⭐',
         },
         {
-          sender: 'Hội yêu Noel',
-          message: 'Chúc bạn và gia đình sức khỏe dồi dào, bình an và ngập tràn tiếng cười suốt mùa lễ hội.',
+          sender: 'Tán thông xanh',
+          message: 'Treo một nỗi bận tâm lên cành thông, mong rằng khi quay đi bạn sẽ thấy lòng nhẹ hơn một chút.',
           theme: 'crimson',
           icon: '🎄',
         },
@@ -1371,7 +1371,7 @@
           }
 
           if (!message) {
-            formError.textContent = 'Vui lòng nhập lời chúc Giáng Sinh trước khi treo Patch.';
+            formError.textContent = 'Vui lòng nhập điều bạn đang nghĩ hoặc lời nhắn trước khi treo Patch.';
             formError.classList.remove('hidden');
             messageInput.focus();
             return;
