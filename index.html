@@ -1652,37 +1652,113 @@
       }
 
       /**
-       * Gửi Patch mới lên Firestore (nếu trực tuyến) hoặc lưu localStorage (nếu fallback)
+       * Ghi trực tiếp qua Firestore REST API (dùng ID token của Anonymous Auth)
+       * giúp vượt qua tình trạng kênh WebChannel/gRPC bị kẹt hoặc chặn trên trình duyệt.
+       */
+      async function createPatchViaRestApi(payload) {
+        const currentUser = authInstance?.currentUser;
+        if (!currentUser) {
+          throw new Error('NO_AUTH_USER');
+        }
+        const idToken = await currentUser.getIdToken();
+        const endpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/${FIRESTORE_COLLECTION}`;
+
+        const fields = {
+          sender: { stringValue: payload.sender },
+          name: { stringValue: payload.sender },
+          mood: { stringValue: payload.mood },
+          message: { stringValue: payload.message },
+          theme: { stringValue: payload.theme },
+          icon: { stringValue: payload.icon },
+          slotIndex: { integerValue: String(payload.slotIndex) },
+          createdAtClient: { stringValue: payload.createdAtText },
+          createdAt: { timestampValue: new Date().toISOString() },
+        };
+
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), FIRESTORE_WRITE_TIMEOUT_MS);
+
+        try {
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ fields }),
+            signal: controller.signal,
+          });
+
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const apiMsg = data?.error?.message || `HTTP ${resp.status}`;
+            const apiStatus = data?.error?.status || `HTTP_${resp.status}`;
+            throw new Error(`REST_${apiStatus}: ${apiMsg}`);
+          }
+
+          const fullName = String(data?.name || '');
+          const docId = fullName.split('/').pop() || `rest-${Date.now()}`;
+          return { id: docId };
+        } finally {
+          clearTimeout(timerId);
+        }
+      }
+
+      /**
+       * Gửi Patch mới lên Firestore (thử SDK trước, nếu timeout/lỗi kênh thì thử REST API,
+       * cuối cùng mới fallback sang localStorage)
        */
       async function createNewPatch(payload) {
+        const docFields = {
+          sender: payload.sender,
+          name: payload.sender,
+          mood: payload.mood,
+          message: payload.message,
+          theme: payload.theme,
+          icon: payload.icon,
+          slotIndex: payload.slotIndex,
+          createdAt: serverTimestamp(),
+          createdAtClient: payload.createdAtText,
+        };
+
         if (isOnlineShared && dbInstance) {
           try {
-            const docRef = await addPatchWithTimeout(dbInstance, {
-              sender: payload.sender,
-              name: payload.sender,
-              mood: payload.mood,
-              message: payload.message,
-              theme: payload.theme,
-              icon: payload.icon,
-              slotIndex: payload.slotIndex,
-              createdAt: serverTimestamp(),
-              createdAtClient: payload.createdAtText,
-            });
+            const docRef = await addPatchWithTimeout(dbInstance, docFields);
             selectedPatchId = docRef.id;
             showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
             return;
-          } catch (err) {
-            console.warn('Gửi Firestore thất bại hoặc quá thời gian chờ, chuyển sang lưu cục bộ:', err);
-            const reasonText =
-              err?.message === 'FIRESTORE_WRITE_TIMEOUT'
-                ? 'Yêu cầu ghi lên Firestore quá thời gian chờ (10s).'
-                : err?.code
-                  ? `Không thể ghi lên Firestore (${err.code}).`
-                  : 'Không thể ghi lên Firestore lúc này (kiểm tra Firestore Database & Rules).';
-            setSyncStatus(
-              'local',
-              `${reasonText} Patch đã được lưu tạm trên trình duyệt của bạn.`
-            );
+          } catch (sdkErr) {
+            console.warn('SDK addDoc gặp lỗi/timeout, thử ghi qua Firestore REST API:', sdkErr);
+            try {
+              const restDoc = await createPatchViaRestApi(payload);
+              selectedPatchId = restDoc.id;
+              setSyncStatus('online');
+              showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
+              return;
+            } catch (restErr) {
+              console.warn('REST API cũng không lưu được:', restErr);
+              const detailReason =
+                restErr?.message ||
+                (sdkErr?.message === 'FIRESTORE_WRITE_TIMEOUT'
+                  ? 'Yêu cầu ghi lên Firestore quá thời gian chờ (10s).'
+                  : sdkErr?.code
+                    ? `Không thể ghi lên Firestore (${sdkErr.code}).`
+                    : 'Không thể ghi lên Firestore lúc này.');
+              setSyncStatus(
+                'local',
+                `${detailReason} — Kiểm tra Firestore Database đã khởi tạo và Rules cho phép create trên project ${FIREBASE_CONFIG.projectId}. Patch đã lưu tạm trên trình duyệt.`
+              );
+            }
+          }
+        } else if (dbInstance && authInstance?.currentUser) {
+          try {
+            const restDoc = await createPatchViaRestApi(payload);
+            selectedPatchId = restDoc.id;
+            setSyncStatus('online');
+            showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
+            return;
+          } catch (restErr) {
+            console.warn('Thử ghi REST API khi chưa online thất bại:', restErr);
           }
         }
 
