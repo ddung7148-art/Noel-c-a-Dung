@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>Cây Thông cho người Overthinking — Gửi Gắm Suy Nghĩ Ấm Áp</title>
 
   <!-- Tải Tailwind CSS qua CDN -->
@@ -873,8 +874,6 @@
       collection,
       addDoc,
       onSnapshot,
-      query,
-      orderBy,
       serverTimestamp,
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
@@ -901,6 +900,7 @@
       const FIRESTORE_COLLECTION = 'overthinking_patches';
       const LOCAL_STORAGE_KEY = 'overthinking_tree_patches_fallback_v1';
       const HIDDEN_LOCAL_IDS_KEY = 'overthinking_tree_hidden_ids_v1';
+      const FIRESTORE_WRITE_TIMEOUT_MS = 10000;
 
       const THEME_LABELS = {
         crimson: 'Đỏ nhung cổ điển',
@@ -944,6 +944,7 @@
           theme: 'crimson',
           icon: '🎄',
           createdAtText: 'Đêm Giáng Sinh',
+          createdAtMs: 1,
           slotIndex: 0,
         },
         {
@@ -954,6 +955,7 @@
           theme: 'gold',
           icon: '⭐',
           createdAtText: 'Hôm nay',
+          createdAtMs: 2,
           slotIndex: 1,
         },
         {
@@ -964,6 +966,7 @@
           theme: 'pine',
           icon: '❄️',
           createdAtText: 'Hôm nay',
+          createdAtMs: 3,
           slotIndex: 2,
         },
         {
@@ -974,6 +977,7 @@
           theme: 'cream',
           icon: '❤️',
           createdAtText: 'Vừa xong',
+          createdAtMs: 4,
           slotIndex: 3,
         },
         {
@@ -984,6 +988,7 @@
           theme: 'crimson',
           icon: '🔔',
           createdAtText: 'Vừa xong',
+          createdAtMs: 5,
           slotIndex: 4,
         },
         {
@@ -994,6 +999,7 @@
           theme: 'pine',
           icon: '🎁',
           createdAtText: 'Vừa xong',
+          createdAtMs: 6,
           slotIndex: 5,
         },
       ];
@@ -1166,6 +1172,7 @@
               theme: THEME_LABELS[item.theme] ? item.theme : 'crimson',
               icon: item.icon || '⭐',
               createdAtText: item.createdAtText || 'Lưu cục bộ',
+              createdAtMs: typeof item.createdAtMs === 'number' ? item.createdAtMs : idx + 1,
               slotIndex: typeof item.slotIndex === 'number' ? item.slotIndex : idx % TREE_ANCHOR_SLOTS.length,
               isLocalOnly: true,
             }));
@@ -1191,6 +1198,28 @@
           localStorage.setItem(HIDDEN_LOCAL_IDS_KEY, JSON.stringify([...hiddenPatchIds]));
         } catch (err) {
           console.warn('Không lưu được danh sách patch đã ẩn:', err);
+        }
+      }
+
+      /**
+       * Chuyển đổi Firestore Timestamp / Date / số thành mili-giây để sắp xếp ổn định
+       */
+      function extractCreatedAtMs(createdAtField, fallbackMs = 0) {
+        if (!createdAtField) return fallbackMs;
+        try {
+          if (typeof createdAtField.toMillis === 'function') {
+            return createdAtField.toMillis();
+          }
+          const dateObj =
+            typeof createdAtField.toDate === 'function'
+              ? createdAtField.toDate()
+              : createdAtField instanceof Date
+                ? createdAtField
+                : new Date(createdAtField);
+          const ms = dateObj.getTime();
+          return Number.isNaN(ms) ? fallbackMs : ms;
+        } catch {
+          return fallbackMs;
         }
       }
 
@@ -1592,13 +1621,45 @@
       }
 
       /**
+       * Gọi addDoc kèm giới hạn thời gian chờ để tránh kẹt giao diện vô hạn
+       */
+      function addPatchWithTimeout(db, docPayload, timeoutMs = FIRESTORE_WRITE_TIMEOUT_MS) {
+        return new Promise((resolve, reject) => {
+          let settled = false;
+          const timerId = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('FIRESTORE_WRITE_TIMEOUT'));
+            }
+          }, timeoutMs);
+
+          addDoc(collection(db, FIRESTORE_COLLECTION), docPayload)
+            .then((docRef) => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timerId);
+                resolve(docRef);
+              }
+            })
+            .catch((err) => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timerId);
+                reject(err);
+              }
+            });
+        });
+      }
+
+      /**
        * Gửi Patch mới lên Firestore (nếu trực tuyến) hoặc lưu localStorage (nếu fallback)
        */
       async function createNewPatch(payload) {
         if (isOnlineShared && dbInstance) {
           try {
-            const docRef = await addDoc(collection(dbInstance, FIRESTORE_COLLECTION), {
+            const docRef = await addPatchWithTimeout(dbInstance, {
               sender: payload.sender,
+              name: payload.sender,
               mood: payload.mood,
               message: payload.message,
               theme: payload.theme,
@@ -1611,10 +1672,16 @@
             showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
             return;
           } catch (err) {
-            console.warn('Gửi Firestore thất bại, chuyển sang lưu cục bộ:', err);
+            console.warn('Gửi Firestore thất bại hoặc quá thời gian chờ, chuyển sang lưu cục bộ:', err);
+            const reasonText =
+              err?.message === 'FIRESTORE_WRITE_TIMEOUT'
+                ? 'Yêu cầu ghi lên Firestore quá thời gian chờ (10s).'
+                : err?.code
+                  ? `Không thể ghi lên Firestore (${err.code}).`
+                  : 'Không thể ghi lên Firestore lúc này (kiểm tra Firestore Database & Rules).';
             setSyncStatus(
               'local',
-              'Không thể ghi lên Firestore lúc này (kiểm tra Firestore Database & Rules). Patch đã được lưu tạm trên trình duyệt của bạn.'
+              `${reasonText} Patch đã được lưu tạm trên trình duyệt của bạn.`
             );
           }
         }
@@ -1628,6 +1695,7 @@
           theme: payload.theme,
           icon: payload.icon,
           createdAtText: `${payload.createdAtText} • Cục bộ`,
+          createdAtMs: Date.now(),
           slotIndex: payload.slotIndex,
           isLocalOnly: true,
         };
@@ -1891,7 +1959,7 @@
             if (hasStartedSnapshot) return;
             hasStartedSnapshot = true;
 
-            const q = query(collection(dbInstance, FIRESTORE_COLLECTION), orderBy('createdAt', 'asc'));
+            const q = collection(dbInstance, FIRESTORE_COLLECTION);
 
             unsubscribeFirestore = onSnapshot(
               q,
@@ -1905,21 +1973,24 @@
                     typeof data.slotIndex === 'number' && data.slotIndex >= 0 && data.slotIndex < TREE_ANCHOR_SLOTS.length
                       ? data.slotIndex
                       : idx % TREE_ANCHOR_SLOTS.length;
+                  const resolvedSender = String(data.sender || data.name || 'Ẩn danh').slice(0, 32);
 
                   items.push({
                     id: docSnap.id,
-                    sender: String(data.sender || 'Ẩn danh').slice(0, 32),
+                    sender: resolvedSender,
                     mood: String(data.mood || 'Gửi lời vỗ về').slice(0, 40),
                     message: String(data.message || '').slice(0, 220),
                     theme: safeTheme,
                     icon: data.icon || '⭐',
                     createdAtText: formatCreatedAt(data.createdAt, data.createdAtClient),
+                    createdAtMs: extractCreatedAtMs(data.createdAt, idx + 1),
                     slotIndex: slot,
                     isLocalOnly: false,
                   });
                   idx += 1;
                 });
 
+                items.sort((a, b) => a.createdAtMs - b.createdAtMs);
                 remotePatches = items;
                 setSyncStatus('online');
                 refreshAllViews();
