@@ -151,7 +151,7 @@
       transform-origin: center -14px;
       z-index: 20;
       cursor: pointer;
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, z-index 0s;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, z-index 0s, opacity 0.25s ease;
       animation: patchPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
@@ -161,6 +161,10 @@
       z-index: 40;
       transform: translate(-50%, -56%) scale(1.22) rotate(0deg);
       outline: none;
+    }
+
+    .tree-patch.is-dimmed {
+      opacity: 0.28;
     }
 
     /* Dây treo nhỏ phía trên patch */
@@ -320,15 +324,42 @@
       <!-- Cột trái / Trung tâm: Cây thông Noel tương tác -->
       <section class="lg:col-span-7 flex flex-col items-center">
         <div class="w-full glass-card rounded-3xl p-3 sm:p-6 relative overflow-hidden">
-          <!-- Nhãn đếm số Patch trên cây -->
-          <div class="flex items-center justify-between px-2 sm:px-3 mb-2">
-            <div class="flex items-center gap-2 text-xs sm:text-sm text-amber-200/90">
-              <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse"></span>
-              <span>Đang treo <strong id="patch-count-badge" class="text-amber-300 font-semibold">0</strong> Patch suy nghĩ</span>
+          <!-- Nhãn đếm số Patch & Trạng thái đồng bộ máy chủ chung -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-2 sm:px-3 mb-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-amber-200/90">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse"></span>
+                <span>Đang treo <strong id="patch-count-badge" class="text-amber-300 font-semibold">0</strong> Patch</span>
+              </span>
+
+              <span
+                id="sync-status-badge"
+                title="Trạng thái đồng bộ dữ liệu"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-400/15 text-amber-200 border border-amber-300/30"
+              >
+                <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                <span id="sync-status-text">Đang kết nối máy chủ chung...</span>
+              </span>
             </div>
+
             <span class="text-[11px] sm:text-xs text-slate-300/80">
               Nhấn vào Patch để xem chi tiết
             </span>
+          </div>
+
+          <!-- Dải chẩn đoán ngắn gọn khi fallback cục bộ hoặc gặp lỗi kết nối -->
+          <div
+            id="sync-diagnostic-bar"
+            class="hidden mx-2 sm:mx-3 mb-3 px-3 py-2 rounded-2xl bg-amber-950/55 border border-amber-300/25 text-[11px] sm:text-xs text-amber-100/90 flex items-start justify-between gap-2"
+          >
+            <span id="sync-diagnostic-text" class="leading-relaxed"></span>
+            <button
+              id="retry-sync-btn"
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 font-medium shrink-0 transition cursor-pointer"
+            >
+              Thử lại
+            </button>
           </div>
 
           <!-- Khu vực cây thông SVG + Các Patch treo -->
@@ -569,6 +600,7 @@
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs uppercase tracking-wider text-amber-300/80 font-semibold">Patch đang xem</span>
                     <span id="detail-theme-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-amber-100"></span>
+                    <span id="detail-mood-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-300/25"></span>
                   </div>
                   <h2 id="detail-sender" class="font-display text-lg sm:text-xl font-bold text-amber-50 mt-0.5">
                     Chọn một Patch trên cây thông
@@ -580,7 +612,7 @@
                 id="detail-delete-btn"
                 type="button"
                 class="hidden px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 transition cursor-pointer"
-                title="Gỡ patch này khỏi cây thông"
+                title="Gỡ patch khỏi góc nhìn hiện tại"
               >
                 Gỡ patch
               </button>
@@ -637,9 +669,26 @@
                 name="sender"
                 type="text"
                 maxlength="32"
-                placeholder="Ví dụ: Minh Anh, Gia đình nhà Gấu..."
+                placeholder="Ví dụ: Minh Anh, Người hay nghĩ nhiều..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 placeholder-slate-400 outline-none transition"
               />
+            </div>
+
+            <!-- Tâm trạng / Nhịp thở vỗ về -->
+            <div>
+              <label for="mood-select" class="block text-xs sm:text-sm font-medium text-amber-100 mb-1.5">
+                Nhịp lòng / Tâm trạng lúc này
+              </label>
+              <select
+                id="mood-select"
+                name="mood"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 outline-none transition cursor-pointer"
+              >
+                <option value="Cần một cái ôm">🫂 Cần một cái ôm</option>
+                <option value="Đang nghĩ hơi nhiều">🌀 Đang nghĩ hơi nhiều</option>
+                <option value="Muốn thả lỏng">🍃 Muốn thả lỏng</option>
+                <option value="Gửi lời vỗ về">🕯️ Gửi lời vỗ về</option>
+              </select>
             </div>
 
             <!-- Lời nhắn gửi -->
@@ -648,13 +697,13 @@
                 <label for="message-input" class="block text-xs sm:text-sm font-medium text-amber-100">
                   Điều bạn đang nghĩ / Lời vỗ về <span class="text-rose-400">*</span>
                 </label>
-                <span id="char-counter" class="text-xs text-slate-400">0/160</span>
+                <span id="char-counter" class="text-xs text-slate-400">0/220</span>
               </div>
               <textarea
                 id="message-input"
                 name="message"
                 rows="3"
-                maxlength="160"
+                maxlength="220"
                 placeholder="Hôm nay mình đã cố gắng đủ rồi. Không cần giải quyết hết mọi thứ ngay đêm nay đâu..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 placeholder-slate-400 outline-none transition resize-none"
               ></textarea>
@@ -738,15 +787,16 @@
 
             <!-- Nút gửi treo Patch -->
             <button
+              id="submit-patch-btn"
               type="submit"
-              class="w-full py-3 px-5 rounded-2xl font-semibold text-sm sm:text-base bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-amber-50 border border-amber-200/40 shadow-lg shadow-red-950/50 transition transform active:scale-[0.99] cursor-pointer"
+              class="w-full py-3 px-5 rounded-2xl font-semibold text-sm sm:text-base bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-amber-50 border border-amber-200/40 shadow-lg shadow-red-950/50 transition transform active:scale-[0.99] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               🎄 Treo Patch Lên Cây Thông
             </button>
           </form>
         </div>
 
-        <!-- Danh sách tất cả suy nghĩ & lọc theo biểu tượng -->
+        <!-- Danh sách tất cả suy nghĩ, tìm kiếm & lọc theo biểu tượng -->
         <div class="glass-card rounded-3xl p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
@@ -754,7 +804,7 @@
                 Danh Sách Patch Đang Treo
               </h2>
               <p class="text-xs text-slate-300">
-                Duyệt nhanh các patch đang nằm trên tán cây thông.
+                Tìm kiếm, lọc tâm trạng/biểu tượng và chạm để đọc chi tiết.
               </p>
             </div>
             <button
@@ -763,6 +813,26 @@
               class="px-3 py-1.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/15 text-amber-200 border border-amber-200/20 transition cursor-pointer"
             >
               Khôi phục mẫu
+            </button>
+          </div>
+
+          <!-- Ô tìm kiếm theo tên, tâm trạng hoặc nội dung -->
+          <div class="relative mb-3">
+            <input
+              id="search-input"
+              type="search"
+              maxlength="80"
+              placeholder="Tìm theo tên, tâm trạng hoặc lời nhắn..."
+              aria-label="Tìm kiếm Patch"
+              class="w-full pl-3.5 pr-9 py-2 rounded-xl bg-slate-950/60 border border-amber-200/20 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-xs sm:text-sm text-amber-50 placeholder-slate-400 outline-none transition"
+            />
+            <button
+              id="clear-search-btn"
+              type="button"
+              aria-label="Xóa từ khóa tìm kiếm"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 text-xs px-1 cursor-pointer"
+            >
+              ✕
             </button>
           </div>
 
@@ -790,19 +860,48 @@
     </main>
   </div>
 
-  <script>
+  <!-- Module Firebase Firestore + Ứng dụng Cây Thông cho người Overthinking -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import {
+      getAuth,
+      signInAnonymously,
+      onAuthStateChanged,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      serverTimestamp,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
     /**
-     * Ứng dụng Cây Thông Noel Lời Chúc Giáng Sinh
-     * - Quản lý trạng thái Patch lời chúc và lưu trữ qua localStorage
-     * - Phân bố vị trí các Patch tự nhiên trên vùng tán lá cây thông theo tỷ lệ %
-     * - Hiệu ứng tuyết rơi mượt mà trên HTML5 Canvas có hỗ trợ bật/tắt & co giãn màn hình
+     * Ứng dụng Cây Thông cho người Overthinking
+     * - Kết nối Firebase project "noel-for-overtk" qua ES Module CDN
+     * - Đăng nhập ẩn danh + lắng nghe thời gian thực bộ sưu tập `overthinking_patches`
+     * - Tự động fallback sang localStorage + Patch mẫu nếu Firestore chưa sẵn sàng hoặc ngoại tuyến
      */
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'overthinking_tree_patches_v1';
+      // Cấu hình Firebase cho project noel-for-overtk
+      const FIREBASE_CONFIG = {
+        apiKey: 'AIzaSyClz4Crcpo6L-JZ57-FylPXwd8VZVVrHA4',
+        authDomain: 'noel-for-overtk.firebaseapp.com',
+        projectId: 'noel-for-overtk',
+        storageBucket: 'noel-for-overtk.firebasestorage.app',
+        messagingSenderId: '445221065359',
+        appId: '1:445221065359:web:40a2da76fcf926e77556fa',
+        measurementId: 'G-0KG7BV2380',
+      };
 
-      // Cấu hình nhãn tiếng Việt cho từng kiểu màu Patch
+      const FIRESTORE_COLLECTION = 'overthinking_patches';
+      const LOCAL_STORAGE_KEY = 'overthinking_tree_patches_fallback_v1';
+      const HIDDEN_LOCAL_IDS_KEY = 'overthinking_tree_hidden_ids_v1';
+
       const THEME_LABELS = {
         crimson: 'Đỏ nhung cổ điển',
         pine: 'Xanh thông rừng',
@@ -810,11 +909,7 @@
         cream: 'Kem ấm áp',
       };
 
-      // Các vị tríneo (theo % chiều rộng và chiều cao của khung cây thông) nằm gọn trong tán lá
-      // Tầng 1 (trên): y ~ 27% - 33%
-      // Tầng 2: y ~ 38% - 46%
-      // Tầng 3: y ~ 51% - 60%
-      // Tầng 4 (dưới): y ~ 65% - 76%
+      // Các vị trí neo (theo % chiều rộng và chiều cao của khung cây thông) nằm gọn trong tán lá
       const TREE_ANCHOR_SLOTS = [
         { x: 50, y: 28, rot: -3 },
         { x: 43, y: 34, rot: -6 },
@@ -844,50 +939,62 @@
         {
           id: 'sample-1',
           sender: 'Minh Anh',
+          mood: 'Gửi lời vỗ về',
           message: 'Hôm nay mình đã cố gắng rất nhiều rồi. Mùa Noel này xin phép tạm gác vài chuyện chưa có lời giải.',
           theme: 'crimson',
           icon: '🎄',
-          createdAt: 'Đêm Giáng Sinh',
+          createdAtText: 'Đêm Giáng Sinh',
+          slotIndex: 0,
         },
         {
           id: 'sample-2',
           sender: 'Khánh Vy',
+          mood: 'Muốn thả lỏng',
           message: 'Không phải im lặng là có chuyện gì xấu đâu. Đôi khi chỉ là lòng đang cần một khoảng thở ấm áp.',
           theme: 'gold',
           icon: '⭐',
-          createdAt: 'Hôm nay',
+          createdAtText: 'Hôm nay',
+          slotIndex: 1,
         },
         {
           id: 'sample-3',
           sender: 'Hoàng Nam',
+          mood: 'Cần một cái ôm',
           message: 'Tuyết rơi nhẹ thế này thì cứ đi chậm lại một nhịp cũng chẳng sao cả. Chúc bạn một đêm yên bình.',
           theme: 'pine',
           icon: '❄️',
-          createdAt: 'Hôm nay',
+          createdAtText: 'Hôm nay',
+          slotIndex: 2,
         },
         {
           id: 'sample-4',
           sender: 'Ẩn danh',
+          mood: 'Đang nghĩ hơi nhiều',
           message: 'Gửi một cái ôm thật khẽ cho những cái đầu hay nghĩ xa. Bạn đang làm tốt hơn bạn tự nhận nhiều lắm.',
           theme: 'cream',
           icon: '❤️',
-          createdAt: 'Vừa xong',
+          createdAtText: 'Vừa xong',
+          slotIndex: 3,
         },
         {
           id: 'sample-5',
           sender: 'Phương Thảo',
+          mood: 'Gửi lời vỗ về',
           message: 'Nếu câu nói lúc nãy cứ lặp lại trong đầu, hãy thử hít sâu và nhường chỗ cho tiếng chuông Giáng Sinh.',
           theme: 'crimson',
           icon: '🔔',
-          createdAt: 'Vừa xong',
+          createdAtText: 'Vừa xong',
+          slotIndex: 4,
         },
         {
           id: 'sample-6',
           sender: 'Tuấn Kiệt',
+          mood: 'Muốn thả lỏng',
           message: 'Món quà nhỏ cho mùa đông này: cho phép bản thân được nghỉ ngơi mà không cần thấy áy náy.',
           theme: 'pine',
           icon: '🎁',
-          createdAt: 'Vừa xong',
+          createdAtText: 'Vừa xong',
+          slotIndex: 5,
         },
       ];
 
@@ -895,18 +1002,21 @@
       const RANDOM_SUGGESTIONS = [
         {
           sender: 'Người bạn mùa đông',
+          mood: 'Muốn thả lỏng',
           message: 'Chuyện ngày mai để ngày mai tính tiếp. Tối nay cứ uống một ngụm ấm và để đầu óc được nghỉ ngơi.',
           theme: 'cream',
           icon: '❄️',
         },
         {
           sender: 'Ánh sao nhỏ',
+          mood: 'Gửi lời vỗ về',
           message: 'Bạn không cần phải hoàn hảo mới xứng đáng được yêu thương và đón một Giáng Sinh dịu dàng.',
           theme: 'gold',
           icon: '⭐',
         },
         {
           sender: 'Tán thông xanh',
+          mood: 'Cần một cái ôm',
           message: 'Treo một nỗi bận tâm lên cành thông, mong rằng khi quay đi bạn sẽ thấy lòng nhẹ hơn một chút.',
           theme: 'crimson',
           icon: '🎄',
@@ -914,30 +1024,51 @@
       ];
 
       // Trạng thái ứng dụng
+      let remotePatches = [];
+      let localPatches = [];
+      let hiddenPatchIds = new Set();
       let patches = [];
       let selectedPatchId = null;
       let activeFilter = 'ALL';
+      let searchQuery = '';
       let formTheme = 'crimson';
       let formIcon = '⭐';
       let snowEnabled = true;
       let lightsEnabled = true;
+      let isOnlineShared = false;
+      let isSubmitting = false;
       let toastTimeout = null;
+      let unsubscribeFirestore = null;
+      let dbInstance = null;
+      let authInstance = null;
 
       // Tham chiếu các phần tử DOM
       const patchesLayer = document.getElementById('tree-patches-layer');
       const patchCountBadge = document.getElementById('patch-count-badge');
       const wishesListEl = document.getElementById('wishes-list');
       const filterBarEl = document.getElementById('filter-bar');
+      const searchInput = document.getElementById('search-input');
+      const clearSearchBtn = document.getElementById('clear-search-btn');
+
+      const syncStatusBadge = document.getElementById('sync-status-badge');
+      const syncDot = document.getElementById('sync-dot');
+      const syncStatusText = document.getElementById('sync-status-text');
+      const syncDiagnosticBar = document.getElementById('sync-diagnostic-bar');
+      const syncDiagnosticText = document.getElementById('sync-diagnostic-text');
+      const retrySyncBtn = document.getElementById('retry-sync-btn');
 
       const detailIconBox = document.getElementById('detail-icon-box');
       const detailThemeBadge = document.getElementById('detail-theme-badge');
+      const detailMoodBadge = document.getElementById('detail-mood-badge');
       const detailSender = document.getElementById('detail-sender');
       const detailMessage = document.getElementById('detail-message');
       const detailTime = document.getElementById('detail-time');
       const detailDeleteBtn = document.getElementById('detail-delete-btn');
 
       const patchForm = document.getElementById('patch-form');
+      const submitPatchBtn = document.getElementById('submit-patch-btn');
       const senderInput = document.getElementById('sender-input');
+      const moodSelect = document.getElementById('mood-select');
       const messageInput = document.getElementById('message-input');
       const charCounter = document.getElementById('char-counter');
       const formError = document.getElementById('form-error');
@@ -971,50 +1102,149 @@
         if (toastTimeout) clearTimeout(toastTimeout);
         toastTimeout = setTimeout(() => {
           banner.classList.add('hidden');
-        }, 3000);
+        }, 3200);
       }
 
       /**
-       * Đọc danh sách Patch từ localStorage (có xử lý lỗi an toàn)
+       * Cập nhật huy hiệu trạng thái máy chủ chung & thanh chẩn đoán khi fallback
        */
-      function loadPatchesFromStorage() {
+      function setSyncStatus(mode, detailMessageText = '') {
+        if (mode === 'online') {
+          isOnlineShared = true;
+          syncStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          syncStatusText.textContent = 'Máy chủ chung trực tuyến';
+          syncDiagnosticBar.classList.add('hidden');
+        } else if (mode === 'connecting') {
+          isOnlineShared = false;
+          syncStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-400/15 text-amber-200 border border-amber-300/30';
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300 animate-ping';
+          syncStatusText.textContent = 'Đang kết nối máy chủ chung...';
+        } else {
+          isOnlineShared = false;
+          syncStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-700/70 text-amber-100/90 border border-amber-300/25';
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          syncStatusText.textContent = 'Chế độ cục bộ (Fallback)';
+          syncDiagnosticBar.classList.remove('hidden');
+          syncDiagnosticText.textContent =
+            detailMessageText ||
+            'Đang lưu tạm trên trình duyệt (localStorage) kèm Patch mẫu. Kiểm tra Firestore Rules hoặc mạng rồi bấm Thử lại để đồng bộ máy chủ chung.';
+        }
+      }
+
+      /**
+       * Đọc dữ liệu cục bộ & danh sách id đã ẩn trên thiết bị hiện tại
+       */
+      function loadLocalFallbackData() {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) {
-            patches = SAMPLE_PATCHES.map((item, idx) => ({ ...item, slotIndex: idx }));
-            savePatchesToStorage();
+          const rawHidden = localStorage.getItem(HIDDEN_LOCAL_IDS_KEY);
+          if (rawHidden) {
+            const arr = JSON.parse(rawHidden);
+            if (Array.isArray(arr)) hiddenPatchIds = new Set(arr.map(String));
+          }
+        } catch (err) {
+          console.warn('Không đọc được danh sách patch đã ẩn:', err);
+        }
+
+        try {
+          const rawLocal = localStorage.getItem(LOCAL_STORAGE_KEY);
+          if (!rawLocal) {
+            localPatches = SAMPLE_PATCHES.map((item) => ({ ...item }));
+            saveLocalPatches();
             return;
           }
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            patches = parsed.map((item, idx) => ({
-              id: String(item.id || `patch-${Date.now()}-${idx}`),
+          const parsed = JSON.parse(rawLocal);
+          if (Array.isArray(parsed)) {
+            localPatches = parsed.map((item, idx) => ({
+              id: String(item.id || `local-${Date.now()}-${idx}`),
               sender: String(item.sender || 'Ẩn danh').slice(0, 32),
-              message: String(item.message || '').slice(0, 160),
+              mood: String(item.mood || 'Gửi lời vỗ về').slice(0, 40),
+              message: String(item.message || '').slice(0, 220),
               theme: THEME_LABELS[item.theme] ? item.theme : 'crimson',
               icon: item.icon || '⭐',
-              createdAt: item.createdAt || 'Vừa xong',
-              slotIndex: typeof item.slotIndex === 'number' ? item.slotIndex : idx,
+              createdAtText: item.createdAtText || 'Lưu cục bộ',
+              slotIndex: typeof item.slotIndex === 'number' ? item.slotIndex : idx % TREE_ANCHOR_SLOTS.length,
+              isLocalOnly: true,
             }));
           } else {
-            patches = SAMPLE_PATCHES.map((item, idx) => ({ ...item, slotIndex: idx }));
-            savePatchesToStorage();
+            localPatches = SAMPLE_PATCHES.map((item) => ({ ...item }));
           }
         } catch (err) {
-          console.error('Lỗi khi đọc dữ liệu Patch:', err);
-          patches = SAMPLE_PATCHES.map((item, idx) => ({ ...item, slotIndex: idx }));
+          console.error('Lỗi đọc localStorage:', err);
+          localPatches = SAMPLE_PATCHES.map((item) => ({ ...item }));
+        }
+      }
+
+      function saveLocalPatches() {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localPatches));
+        } catch (err) {
+          console.error('Lỗi lưu localStorage:', err);
+        }
+      }
+
+      function saveHiddenPatchIds() {
+        try {
+          localStorage.setItem(HIDDEN_LOCAL_IDS_KEY, JSON.stringify([...hiddenPatchIds]));
+        } catch (err) {
+          console.warn('Không lưu được danh sách patch đã ẩn:', err);
         }
       }
 
       /**
-       * Lưu danh sách Patch vào localStorage
+       * Định dạng thời gian tạo từ Firestore Timestamp hoặc chuỗi có sẵn
        */
-      function savePatchesToStorage() {
+      function formatCreatedAt(createdAtField, fallbackText) {
+        if (fallbackText) return fallbackText;
+        if (!createdAtField) return 'Vừa treo lên cây';
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(patches));
-        } catch (err) {
-          console.error('Lỗi khi lưu dữ liệu Patch:', err);
+          const dateObj =
+            typeof createdAtField.toDate === 'function'
+              ? createdAtField.toDate()
+              : createdAtField instanceof Date
+                ? createdAtField
+                : new Date(createdAtField);
+          if (Number.isNaN(dateObj.getTime())) return 'Vừa treo lên cây';
+          return `Lúc ${dateObj.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • ${dateObj.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`;
+        } catch {
+          return 'Vừa treo lên cây';
         }
+      }
+
+      /**
+       * Hợp nhất danh sách Patch (ưu tiên dữ liệu trực tuyến từ Firestore khi có)
+       */
+      function recomputeMergedPatches() {
+        const sourceList = isOnlineShared
+          ? remotePatches
+          : localPatches.length > 0
+            ? localPatches
+            : SAMPLE_PATCHES;
+
+        patches = sourceList.filter((p) => !hiddenPatchIds.has(String(p.id)));
+
+        if (selectedPatchId && !patches.some((p) => p.id === selectedPatchId)) {
+          selectedPatchId = patches[patches.length - 1]?.id || null;
+        } else if (!selectedPatchId && patches.length > 0) {
+          selectedPatchId = patches[patches.length - 1].id;
+        }
+      }
+
+      /**
+       * Kiểm tra xem Patch có khớp với bộ lọc biểu tượng và từ khóa tìm kiếm không
+       */
+      function matchesFilterAndSearch(patch) {
+        if (activeFilter !== 'ALL' && patch.icon !== activeFilter) {
+          return false;
+        }
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+
+        const haystack = `${patch.sender || ''} ${patch.mood || ''} ${patch.message || ''}`.toLowerCase();
+        return haystack.includes(q);
       }
 
       /**
@@ -1051,13 +1281,13 @@
             : index % TREE_ANCHOR_SLOTS.length;
 
         const base = TREE_ANCHOR_SLOTS[slotIdx];
-        // Tạo độ lệch nhỏ ổn định theo id để nếu có nhiều patch cùng vị trí vẫn phân biệt được
         let hash = 0;
-        for (let i = 0; i < patch.id.length; i++) {
-          hash = (hash * 31 + patch.id.charCodeAt(i)) % 997;
+        const idStr = String(patch.id || index);
+        for (let i = 0; i < idStr.length; i++) {
+          hash = (hash * 31 + idStr.charCodeAt(i)) % 997;
         }
-        const offsetX = ((hash % 7) - 3) * 0.65; // -1.95% đến +1.95%
-        const offsetY = (((hash >> 3) % 5) - 2) * 0.75; // -1.5% đến +1.5%
+        const offsetX = ((hash % 7) - 3) * 0.65;
+        const offsetY = (((hash >> 3) % 5) - 2) * 0.75;
         const rot = base.rot + (((hash >> 5) % 7) - 3);
 
         return {
@@ -1074,13 +1304,16 @@
         patchesLayer.innerHTML = '';
         patchCountBadge.textContent = String(patches.length);
 
+        const hasActiveCriteria = activeFilter !== 'ALL' || searchQuery.trim().length > 0;
+
         patches.forEach((patch, index) => {
           const coords = getPatchCoords(patch, index);
+          const isMatch = matchesFilterAndSearch(patch);
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = `tree-patch patch-theme-${patch.theme} inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1 rounded-xl text-[11px] sm:text-xs font-semibold max-w-[104px] sm:max-w-[126px] ${
             patch.id === selectedPatchId ? 'is-selected ring-2 ring-amber-200' : ''
-          }`;
+          } ${hasActiveCriteria && !isMatch ? 'is-dimmed' : ''}`;
           btn.style.left = `${coords.x}%`;
           btn.style.top = `${coords.y}%`;
           btn.style.setProperty('--patch-rot', `${coords.rot}deg`);
@@ -1097,7 +1330,6 @@
           btn.appendChild(iconSpan);
           btn.appendChild(nameSpan);
 
-          // Xem chi tiết khi di chuột hoặc nhấn vào patch
           btn.addEventListener('mouseenter', () => {
             selectPatch(patch.id, false);
           });
@@ -1119,8 +1351,9 @@
         if (!patch) {
           detailIconBox.textContent = '🎄';
           detailThemeBadge.textContent = 'Trống';
-          detailSender.textContent = 'Cây thông đang chờ lời chúc đầu tiên';
-          detailMessage.textContent = 'Hãy điền biểu mẫu bên cạnh để treo Patch lời chúc đầu tiên lên cây thông nhé!';
+          detailMoodBadge.textContent = 'Dịu dàng';
+          detailSender.textContent = 'Cây thông đang chờ lời nhắn đầu tiên';
+          detailMessage.textContent = 'Hãy điền biểu mẫu bên cạnh để treo Patch đầu tiên lên cây thông nhé!';
           detailTime.textContent = '';
           detailDeleteBtn.classList.add('hidden');
           return;
@@ -1129,9 +1362,12 @@
         selectedPatchId = patch.id;
         detailIconBox.textContent = patch.icon;
         detailThemeBadge.textContent = THEME_LABELS[patch.theme] || 'Giáng Sinh';
+        detailMoodBadge.textContent = patch.mood || 'Gửi lời vỗ về';
         detailSender.textContent = patch.sender;
         detailMessage.textContent = `“${patch.message}”`;
-        detailTime.textContent = `Đã treo • ${patch.createdAt || 'Mùa Giáng Sinh'}`;
+        detailTime.textContent = `${patch.createdAtText || 'Mùa Giáng Sinh'} • ${
+          isOnlineShared && !patch.isLocalOnly ? 'Máy chủ chung' : 'Lưu cục bộ'
+        }`;
         detailDeleteBtn.classList.remove('hidden');
       }
 
@@ -1142,7 +1378,6 @@
         selectedPatchId = patchId;
         updateDetailCard();
 
-        // Cập nhật trạng thái is-selected trên các nút patch
         const allPatchEls = patchesLayer.querySelectorAll('.tree-patch');
         allPatchEls.forEach((el) => el.classList.remove('is-selected', 'ring-2', 'ring-amber-200'));
 
@@ -1160,23 +1395,22 @@
       }
 
       /**
-       * Render danh sách lời chúc theo bộ lọc hiện tại
+       * Render danh sách lời chúc theo bộ lọc biểu tượng & từ khóa tìm kiếm
        */
       function renderWishesList() {
-        const filtered =
-          activeFilter === 'ALL'
-            ? [...patches].reverse()
-            : [...patches].reverse().filter((p) => p.icon === activeFilter);
-
+        const filtered = [...patches].reverse().filter(matchesFilterAndSearch);
         wishesListEl.innerHTML = '';
 
         if (filtered.length === 0) {
           const emptyEl = document.createElement('div');
           emptyEl.className = 'text-center py-8 px-4 rounded-2xl bg-white/5 border border-white/10 text-slate-300 text-sm';
-          emptyEl.textContent =
-            activeFilter === 'ALL'
-              ? 'Chưa có Patch nào trên cây thông. Hãy tạo lời chúc đầu tiên nhé!'
-              : `Chưa có lời chúc nào dùng biểu tượng ${activeFilter}.`;
+          if (searchQuery.trim()) {
+            emptyEl.textContent = `Không tìm thấy Patch nào khớp với "${searchQuery.trim()}".`;
+          } else if (activeFilter !== 'ALL') {
+            emptyEl.textContent = `Chưa có Patch nào dùng biểu tượng ${activeFilter}.`;
+          } else {
+            emptyEl.textContent = 'Chưa có Patch nào trên cây thông. Hãy tạo Patch đầu tiên nhé!';
+          }
           wishesListEl.appendChild(emptyEl);
           return;
         }
@@ -1212,17 +1446,22 @@
           nameEl.className = 'font-semibold text-sm text-amber-50 truncate';
           nameEl.textContent = patch.sender;
 
+          const moodTag = document.createElement('span');
+          moodTag.className = 'hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-amber-200/90 shrink-0';
+          moodTag.textContent = patch.mood || 'Vỗ về';
+
           leftInfo.appendChild(miniBadge);
           leftInfo.appendChild(nameEl);
+          leftInfo.appendChild(moodTag);
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
-          delBtn.className = 'opacity-70 hover:opacity-100 px-2 py-1 rounded-lg text-xs text-rose-200 hover:bg-rose-500/20 transition cursor-pointer shrink-0';
-          delBtn.textContent = 'Xóa';
-          delBtn.setAttribute('aria-label', `Xóa patch của ${patch.sender}`);
+          delBtn.className = 'opacity-75 hover:opacity-100 px-2 py-1 rounded-lg text-xs text-rose-200 hover:bg-rose-500/20 transition cursor-pointer shrink-0';
+          delBtn.textContent = 'Gỡ';
+          delBtn.setAttribute('aria-label', `Gỡ patch của ${patch.sender}`);
           delBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            deletePatch(patch.id);
+            hidePatchLocally(patch.id);
           });
 
           topRow.appendChild(leftInfo);
@@ -1239,22 +1478,36 @@
       }
 
       /**
-       * Xóa một Patch theo id
+       * Gỡ patch khỏi góc nhìn hiện tại (an toàn cho máy chủ chung, không xóa dữ liệu chung của người khác)
        */
-      function deletePatch(patchId) {
+      function hidePatchLocally(patchId) {
         const target = patches.find((p) => p.id === patchId);
         if (!target) return;
 
-        patches = patches.filter((p) => p.id !== patchId);
-        if (selectedPatchId === patchId) {
-          selectedPatchId = patches.length > 0 ? patches[patches.length - 1].id : null;
+        hiddenPatchIds.add(String(patchId));
+        saveHiddenPatchIds();
+
+        if (!isOnlineShared) {
+          localPatches = localPatches.filter((p) => p.id !== patchId);
+          saveLocalPatches();
         }
 
-        savePatchesToStorage();
+        if (selectedPatchId === patchId) {
+          selectedPatchId = null;
+        }
+
+        refreshAllViews();
+        showToast(`Đã gỡ Patch của "${target.sender}" khỏi góc nhìn của bạn.`, '🍃');
+      }
+
+      /**
+       * Làm mới toàn bộ giao diện cây thông, chi tiết và danh sách
+       */
+      function refreshAllViews() {
+        recomputeMergedPatches();
         renderTreePatches();
         updateDetailCard();
         renderWishesList();
-        showToast(`Đã gỡ Patch của "${target.sender}" khỏi cây thông.`, '🗑️');
       }
 
       /**
@@ -1266,11 +1519,11 @@
         previewIcon.textContent = formIcon;
 
         livePatchPreview.className = `patch-theme-${formTheme} inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold max-w-[190px] transition-all`;
-        charCounter.textContent = `${messageInput.value.length}/160`;
+        charCounter.textContent = `${messageInput.value.length}/220`;
       }
 
       /**
-       * Thiết lập chọn màu sắc & biểu tượng cho Patch
+       * Thiết lập chọn màu sắc, biểu tượng, lọc và tìm kiếm
        */
       function setupSelectors() {
         const themeButtons = document.querySelectorAll('.theme-option');
@@ -1307,7 +1560,6 @@
           });
         });
 
-        // Bộ lọc danh sách lời chúc
         filterBarEl.querySelectorAll('.filter-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             activeFilter = btn.dataset.filter || 'ALL';
@@ -1317,13 +1569,78 @@
                 ? 'filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-400 text-slate-950 shrink-0 transition cursor-pointer'
                 : 'filter-btn px-2.5 py-1.5 rounded-xl text-xs bg-white/10 hover:bg-white/15 text-amber-100 shrink-0 transition cursor-pointer';
             });
+            renderTreePatches();
             renderWishesList();
           });
+        });
+
+        searchInput.addEventListener('input', () => {
+          searchQuery = searchInput.value;
+          clearSearchBtn.classList.toggle('hidden', searchQuery.length === 0);
+          renderTreePatches();
+          renderWishesList();
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+          searchInput.value = '';
+          searchQuery = '';
+          clearSearchBtn.classList.add('hidden');
+          renderTreePatches();
+          renderWishesList();
+          searchInput.focus();
         });
       }
 
       /**
-       * Xử lý gửi form tạo Patch mới
+       * Gửi Patch mới lên Firestore (nếu trực tuyến) hoặc lưu localStorage (nếu fallback)
+       */
+      async function createNewPatch(payload) {
+        if (isOnlineShared && dbInstance) {
+          try {
+            const docRef = await addDoc(collection(dbInstance, FIRESTORE_COLLECTION), {
+              sender: payload.sender,
+              mood: payload.mood,
+              message: payload.message,
+              theme: payload.theme,
+              icon: payload.icon,
+              slotIndex: payload.slotIndex,
+              createdAt: serverTimestamp(),
+              createdAtClient: payload.createdAtText,
+            });
+            selectedPatchId = docRef.id;
+            showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
+            return;
+          } catch (err) {
+            console.warn('Gửi Firestore thất bại, chuyển sang lưu cục bộ:', err);
+            setSyncStatus(
+              'local',
+              'Không thể ghi lên Firestore lúc này (kiểm tra Firestore Database & Rules). Patch đã được lưu tạm trên trình duyệt của bạn.'
+            );
+          }
+        }
+
+        const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const fallbackItem = {
+          id: localId,
+          sender: payload.sender,
+          mood: payload.mood,
+          message: payload.message,
+          theme: payload.theme,
+          icon: payload.icon,
+          createdAtText: `${payload.createdAtText} • Cục bộ`,
+          slotIndex: payload.slotIndex,
+          isLocalOnly: true,
+        };
+
+        localPatches.push(fallbackItem);
+        saveLocalPatches();
+        selectedPatchId = localId;
+        refreshAllViews();
+        showToast(`Đã treo Patch của "${payload.sender}" (chế độ cục bộ)!`, payload.icon);
+      }
+
+      /**
+       * Xử lý sự kiện form tạo Patch và các nút điều khiển
        */
       function setupFormEvents() {
         senderInput.addEventListener('input', () => {
@@ -1346,22 +1663,25 @@
         document.getElementById('random-wish-btn').addEventListener('click', () => {
           const sample = RANDOM_SUGGESTIONS[Math.floor(Math.random() * RANDOM_SUGGESTIONS.length)];
           senderInput.value = sample.sender;
+          moodSelect.value = sample.mood;
           messageInput.value = sample.message;
           formTheme = sample.theme;
           formIcon = sample.icon;
 
-          // Đồng bộ nút chọn theme & icon
           document.querySelector(`.theme-option[data-theme="${formTheme}"]`)?.click();
           document.querySelector(`.icon-option[data-icon="${formIcon}"]`)?.click();
           formError.classList.add('hidden');
           updateLivePreview();
-          showToast('Đã điền lời chúc gợi ý ấm áp!', '✨');
+          showToast('Đã điền lời vỗ về gợi ý ấm áp!', '✨');
         });
 
-        patchForm.addEventListener('submit', (e) => {
+        patchForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (isSubmitting) return;
+
           const sender = senderInput.value.trim();
           const message = messageInput.value.trim();
+          const mood = moodSelect.value || 'Gửi lời vỗ về';
 
           if (!sender) {
             formError.textContent = 'Vui lòng nhập tên người gửi hoặc chọn "Gửi ẩn danh".';
@@ -1371,7 +1691,7 @@
           }
 
           if (!message) {
-            formError.textContent = 'Vui lòng nhập điều bạn đang nghĩ hoặc lời nhắn trước khi treo Patch.';
+            formError.textContent = 'Vui lòng nhập điều bạn đang nghĩ hoặc lời vỗ về trước khi treo Patch.';
             formError.classList.remove('hidden');
             messageInput.focus();
             return;
@@ -1383,76 +1703,72 @@
             minute: '2-digit',
           });
 
-          const newPatch = {
-            id: `patch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            sender,
-            message,
-            theme: formTheme,
-            icon: formIcon,
-            createdAt: `Lúc ${timeStr}`,
-            slotIndex: pickBestSlotIndex(),
-          };
+          isSubmitting = true;
+          submitPatchBtn.disabled = true;
+          submitPatchBtn.textContent = '✨ Đang treo Patch...';
 
-          patches.push(newPatch);
-          selectedPatchId = newPatch.id;
-          savePatchesToStorage();
-
-          renderTreePatches();
-          updateDetailCard();
-          renderWishesList();
-
-          // Reset lời nhắn sau khi treo thành công
-          messageInput.value = '';
-          formError.classList.add('hidden');
-          updateLivePreview();
-
-          showToast(`Đã treo Patch của "${sender}" lên cây thông!`, newPatch.icon);
-
-          if (window.innerWidth < 1024) {
-            document.getElementById('tree-stage')?.scrollIntoView({
-              behavior: 'smooth',
-              block: 'center',
+          try {
+            await createNewPatch({
+              sender,
+              mood,
+              message,
+              theme: formTheme,
+              icon: formIcon,
+              createdAtText: `Lúc ${timeStr}`,
+              slotIndex: pickBestSlotIndex(),
             });
+
+            messageInput.value = '';
+            formError.classList.add('hidden');
+            updateLivePreview();
+
+            if (window.innerWidth < 1024) {
+              document.getElementById('tree-stage')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }
+          } finally {
+            isSubmitting = false;
+            submitPatchBtn.disabled = false;
+            submitPatchBtn.textContent = '🎄 Treo Patch Lên Cây Thông';
           }
         });
 
-        // Nút gỡ patch đang xem chi tiết
         detailDeleteBtn.addEventListener('click', () => {
           if (selectedPatchId) {
-            deletePatch(selectedPatchId);
+            hidePatchLocally(selectedPatchId);
           }
         });
 
-        // Nút khôi phục các lời chúc mẫu
         document.getElementById('restore-samples-btn').addEventListener('click', () => {
-          const existingIds = new Set(patches.map((p) => p.id));
-          let addedCount = 0;
+          hiddenPatchIds.clear();
+          saveHiddenPatchIds();
 
-          SAMPLE_PATCHES.forEach((sample, idx) => {
-            if (!existingIds.has(sample.id)) {
-              patches.unshift({ ...sample, slotIndex: idx % TREE_ANCHOR_SLOTS.length });
-              addedCount += 1;
+          if (!isOnlineShared) {
+            const existingIds = new Set(localPatches.map((p) => p.id));
+            SAMPLE_PATCHES.forEach((sample) => {
+              if (!existingIds.has(sample.id)) {
+                localPatches.unshift({ ...sample });
+              }
+            });
+            if (localPatches.length === 0) {
+              localPatches = SAMPLE_PATCHES.map((item) => ({ ...item }));
             }
-          });
-
-          if (addedCount === 0) {
-            // Nếu người dùng đã xóa hết mẫu, khôi phục lại bộ mẫu đầy đủ
-            patches = SAMPLE_PATCHES.map((item, idx) => ({ ...item, slotIndex: idx }));
-            addedCount = SAMPLE_PATCHES.length;
+            saveLocalPatches();
           }
 
-          selectedPatchId = patches[patches.length - 1]?.id || null;
-          savePatchesToStorage();
-          renderTreePatches();
-          updateDetailCard();
-          renderWishesList();
-          showToast(`Đã khôi phục ${addedCount} Patch lời chúc mẫu!`, '🎄');
+          refreshAllViews();
+          showToast('Đã hiển thị lại đầy đủ các Patch mẫu!', '🎄');
         });
 
-        // Nút cuộn nhanh tới form tạo Patch trên điện thoại
         document.getElementById('open-create-mobile-btn')?.addEventListener('click', () => {
           document.getElementById('creator-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           setTimeout(() => senderInput.focus(), 350);
+        });
+
+        retrySyncBtn.addEventListener('click', () => {
+          connectFirebaseRealtime();
         });
       }
 
@@ -1544,21 +1860,133 @@
         requestAnimationFrame(tick);
       }
 
-      // Khởi tạo ứng dụng khi tải trang xong
-      window.addEventListener('DOMContentLoaded', () => {
-        loadPatchesFromStorage();
-        selectedPatchId = patches[patches.length - 1]?.id || null;
+      /**
+       * Kết nối Firebase Auth (Anonymous) & Firestore Realtime (onSnapshot)
+       */
+      function connectFirebaseRealtime() {
+        if (typeof unsubscribeFirestore === 'function') {
+          unsubscribeFirestore();
+          unsubscribeFirestore = null;
+        }
 
-        setupSelectors();
-        setupFormEvents();
-        setupEffectToggles();
-        updateLivePreview();
+        setSyncStatus('connecting');
 
-        renderTreePatches();
-        updateDetailCard();
-        renderWishesList();
-        initSnowfall();
+        if (!navigator.onLine) {
+          setSyncStatus(
+            'local',
+            'Trình duyệt đang ngoại tuyến. Đang hiển thị Patch cục bộ & mẫu; khi có mạng lại bạn có thể bấm Thử lại.'
+          );
+          refreshAllViews();
+          return;
+        }
+
+        try {
+          const app = initializeApp(FIREBASE_CONFIG, 'noel-overtk-app');
+          authInstance = getAuth(app);
+          dbInstance = getFirestore(app);
+
+          let hasStartedSnapshot = false;
+
+          const startRealtimeListener = () => {
+            if (hasStartedSnapshot) return;
+            hasStartedSnapshot = true;
+
+            const q = query(collection(dbInstance, FIRESTORE_COLLECTION), orderBy('createdAt', 'asc'));
+
+            unsubscribeFirestore = onSnapshot(
+              q,
+              (snapshot) => {
+                const items = [];
+                let idx = 0;
+                snapshot.forEach((docSnap) => {
+                  const data = docSnap.data() || {};
+                  const safeTheme = THEME_LABELS[data.theme] ? data.theme : 'crimson';
+                  const slot =
+                    typeof data.slotIndex === 'number' && data.slotIndex >= 0 && data.slotIndex < TREE_ANCHOR_SLOTS.length
+                      ? data.slotIndex
+                      : idx % TREE_ANCHOR_SLOTS.length;
+
+                  items.push({
+                    id: docSnap.id,
+                    sender: String(data.sender || 'Ẩn danh').slice(0, 32),
+                    mood: String(data.mood || 'Gửi lời vỗ về').slice(0, 40),
+                    message: String(data.message || '').slice(0, 220),
+                    theme: safeTheme,
+                    icon: data.icon || '⭐',
+                    createdAtText: formatCreatedAt(data.createdAt, data.createdAtClient),
+                    slotIndex: slot,
+                    isLocalOnly: false,
+                  });
+                  idx += 1;
+                });
+
+                remotePatches = items;
+                setSyncStatus('online');
+                refreshAllViews();
+              },
+              (err) => {
+                console.error('Lỗi lắng nghe Firestore:', err);
+                const codeHint = err?.code ? ` (${err.code})` : '';
+                setSyncStatus(
+                  'local',
+                  `Chưa thể đồng bộ Firestore${codeHint}. Hãy kiểm tra Firestore Database đã tạo và bật Rules cho phép đọc/ghi trên project noel-for-overtk.`
+                );
+                refreshAllViews();
+              }
+            );
+          };
+
+          onAuthStateChanged(authInstance, (user) => {
+            if (user) {
+              startRealtimeListener();
+            }
+          });
+
+          signInAnonymously(authInstance)
+            .then(() => {
+              startRealtimeListener();
+            })
+            .catch((authErr) => {
+              console.error('Lỗi đăng nhập ẩn danh Firebase:', authErr);
+              const codeHint = authErr?.code ? ` (${authErr.code})` : '';
+              setSyncStatus(
+                'local',
+                `Đăng nhập ẩn danh chưa bật hoặc bị chặn${codeHint}. Vào Firebase Console > Authentication > Sign-in method bật Anonymous rồi bấm Thử lại.`
+              );
+              refreshAllViews();
+            });
+        } catch (initErr) {
+          console.error('Lỗi khởi tạo Firebase:', initErr);
+          setSyncStatus(
+            'local',
+            'Không thể khởi tạo SDK Firebase. Đang dùng chế độ lưu cục bộ trên trình duyệt.'
+          );
+          refreshAllViews();
+        }
+      }
+
+      window.addEventListener('online', () => {
+        showToast('Đã có kết nối mạng trở lại, đang đồng bộ máy chủ chung...', '🌐');
+        connectFirebaseRealtime();
       });
+
+      window.addEventListener('offline', () => {
+        setSyncStatus('local', 'Mất kết nối mạng. Đang chuyển sang chế độ cục bộ tạm thời.');
+        refreshAllViews();
+      });
+
+      // Khởi tạo toàn bộ ứng dụng
+      loadLocalFallbackData();
+      recomputeMergedPatches();
+      setupSelectors();
+      setupFormEvents();
+      setupEffectToggles();
+      updateLivePreview();
+      renderTreePatches();
+      updateDetailCard();
+      renderWishesList();
+      initSnowfall();
+      connectFirebaseRealtime();
     })();
   </script>
 </body>
