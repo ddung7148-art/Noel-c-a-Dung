@@ -1652,10 +1652,35 @@
         });
       }
 
+      let lastBackendErrorDetail = '';
+      let lastAuthErrorDetail = '';
+
+      function setBackendErrorDetail(err, fallbackText = '') {
+        const rawMsg = String(err?.message || err || fallbackText || '').trim();
+        lastBackendErrorDetail = rawMsg;
+      }
+
+      function buildFriendlyBackendDiagnostic(contextLabel = '') {
+        const parts = [];
+        if (contextLabel) parts.push(contextLabel);
+        if (lastAuthErrorDetail) {
+          parts.push(`Auth: ${lastAuthErrorDetail}`);
+        }
+        if (lastBackendErrorDetail) {
+          parts.push(`Firestore: ${lastBackendErrorDetail}`);
+        }
+        if (lastBackendErrorDetail.includes('403') || lastBackendErrorDetail.includes('PERMISSION_DENIED') || lastAuthErrorDetail.includes('403')) {
+          parts.push(
+            'Nếu đang bật Anonymous Auth, hãy kiểm tra Firestore Rules trong Firebase Console (noel-for-overtk) cho phép read/create trên collection overthinking_patches và bấm Publish.'
+          );
+        }
+        return parts.join(' • ');
+      }
+
       /**
        * Xây dựng headers gọi Firestore REST API:
        * - Đính kèm ID token nếu đã đăng nhập ẩn danh thành công
-       * - Vẫn gửi kèm API key để hoạt động khi Firestore Rules mở công khai hoặc token tạm thời chưa sẵn sàng
+       * - Vẫn gửi kèm API key để hoạt động khi Firestore Rules mở công khai
        */
       async function buildFirestoreRestHeaders(includeJsonContentType = false) {
         const headers = {};
@@ -1690,16 +1715,16 @@
       }
 
       function formatPermissionHint(err) {
+        setBackendErrorDetail(err);
         const msg = String(err?.message || err || '');
         if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) {
-          return 'Lỗi 403 (PERMISSION_DENIED): Hãy kiểm tra Firestore Rules trong Firebase Console (cho phép read/write trên overthinking_patches) và bật Anonymous Sign-in nếu rule yêu cầu request.auth != null.';
+          return buildFriendlyBackendDiagnostic('Bị từ chối quyền truy cập Firestore (403)');
         }
-        return `Chi tiết: ${msg}`;
+        return buildFriendlyBackendDiagnostic('Đang dùng bộ nhớ trình duyệt dự phòng');
       }
 
       /**
        * Ghi trực tiếp qua Firestore REST API
-       * giúp vượt qua tình trạng kênh WebChannel/gRPC bị kẹt hoặc chặn trên trình duyệt.
        */
       async function createPatchViaRestApi(payload) {
         const endpoint = buildFirestoreCollectionUrl();
@@ -1758,14 +1783,38 @@
         }
       }
 
+      function appendFallbackLocalPatch(payload, reasonNote = 'Cục bộ') {
+        const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const fallbackItem = {
+          id: localId,
+          sender: payload.sender,
+          mood: payload.mood,
+          message: payload.message,
+          theme: payload.theme,
+          icon: payload.icon,
+          createdAtText: `${payload.createdAtText} • ${reasonNote}`,
+          createdAtMs: Date.now(),
+          slotIndex: payload.slotIndex,
+          isLocalOnly: true,
+        };
+
+        localPatches.push(fallbackItem);
+        saveLocalPatches();
+        selectedPatchId = localId;
+        resetViewFiltersForNewOrReloadedPatches();
+        refreshAllViews();
+        return fallbackItem;
+      }
+
       /**
-       * Gửi Patch mới trực tiếp qua Firestore REST API để tránh chờ timeout của kênh SDK,
-       * sau đó đồng bộ lại danh sách từ Firestore để hiển thị trên mọi máy.
+       * Tạo Patch mới: ưu tiên lưu lên Firestore (REST API rồi SDK);
+       * nếu gặp 403 hoặc lỗi mạng thì vẫn lưu vào bộ nhớ cục bộ và hiển thị ngay trên cây thông.
        */
       async function createNewPatch(payload) {
         if (navigator.onLine) {
           try {
             const restDoc = await createPatchViaRestApi(payload);
+            lastBackendErrorDetail = '';
             hiddenPatchIds.delete(String(restDoc.id));
             saveHiddenPatchIds();
             selectedPatchId = restDoc.id;
@@ -1776,6 +1825,7 @@
             return;
           } catch (restErr) {
             console.warn('Ghi qua Firestore REST API gặp lỗi, thử dự phòng qua SDK:', restErr);
+            setBackendErrorDetail(restErr);
             if (dbInstance) {
               try {
                 const docFields = {
@@ -1790,6 +1840,7 @@
                   createdAtClient: payload.createdAtText,
                 };
                 const docRef = await addPatchWithTimeout(dbInstance, docFields, 4000);
+                lastBackendErrorDetail = '';
                 hiddenPatchIds.delete(String(docRef.id));
                 saveHiddenPatchIds();
                 selectedPatchId = docRef.id;
@@ -1800,31 +1851,20 @@
                 return;
               } catch (sdkErr) {
                 console.warn('Dự phòng SDK cũng không lưu được:', sdkErr);
+                setBackendErrorDetail(sdkErr);
               }
             }
-            setSyncStatus('local', formatPermissionHint(restErr));
           }
         }
 
-        const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        const fallbackItem = {
-          id: localId,
-          sender: payload.sender,
-          mood: payload.mood,
-          message: payload.message,
-          theme: payload.theme,
-          icon: payload.icon,
-          createdAtText: `${payload.createdAtText} • Cục bộ`,
-          createdAtMs: Date.now(),
-          slotIndex: payload.slotIndex,
-          isLocalOnly: true,
-        };
-
-        localPatches.push(fallbackItem);
-        saveLocalPatches();
-        selectedPatchId = localId;
-        refreshAllViews();
-        showToast(`Đã treo Patch của "${payload.sender}" (chế độ cục bộ)!`, payload.icon);
+        appendFallbackLocalPatch(payload, 'Cục bộ');
+        setSyncStatus(
+          'local',
+          navigator.onLine
+            ? buildFriendlyBackendDiagnostic('Patch đã hiện trên cây thông (chế độ cục bộ)')
+            : 'Mất kết nối mạng — Patch đã hiện trên cây thông ở chế độ cục bộ.'
+        );
+        showToast(`Đã treo Patch của "${payload.sender}" (hiển thị cục bộ trên cây thông).`, payload.icon);
       }
 
       /**
@@ -2049,9 +2089,8 @@
       }
 
       /**
-       * Kết nối Firebase Auth (Anonymous) & Firestore Realtime (onSnapshot)
+       * Kết nối Firebase Auth (Anonymous) & Firestore Realtime (onSnapshot) + REST API
        */
-      
       const REST_POLL_INTERVAL_MS = 5000;
       let restPollTimerId = null;
 
@@ -2134,6 +2173,7 @@
           } while (pageToken);
 
           collected.sort((a, b) => a.createdAtMs - b.createdAtMs);
+          lastBackendErrorDetail = '';
           remotePatches = collected;
           setSyncStatus('online');
           refreshAllViews();
@@ -2142,8 +2182,9 @@
           if (!silent) {
             console.warn('Đồng bộ danh sách qua REST API gặp lỗi:', err);
           }
+          setBackendErrorDetail(err);
           if (!isOnlineShared) {
-            setSyncStatus('local', formatPermissionHint(err));
+            setSyncStatus('local', buildFriendlyBackendDiagnostic('Đang hiển thị dữ liệu cục bộ'));
             refreshAllViews();
           }
           return false;
@@ -2168,6 +2209,7 @@
           unsubscribeFirestore = null;
         }
 
+        lastAuthErrorDetail = '';
         setSyncStatus('connecting');
 
         if (!navigator.onLine) {
@@ -2222,19 +2264,18 @@
                 });
 
                 items.sort((a, b) => a.createdAtMs - b.createdAtMs);
+                lastBackendErrorDetail = '';
                 remotePatches = items;
                 setSyncStatus('online');
                 refreshAllViews();
               },
               (err) => {
                 console.warn('Kênh onSnapshot SDK gặp sự cố, vẫn duy trì đồng bộ qua REST API:', err);
+                setBackendErrorDetail(err);
                 if (authInstance?.currentUser) {
                   fetchPatchesViaRestApi(true);
                 } else {
-                  setSyncStatus(
-                    'local',
-                    'Chưa thể kết nối realtime SDK. Đang thử đồng bộ qua máy chủ chung.'
-                  );
+                  setSyncStatus('local', buildFriendlyBackendDiagnostic('Realtime SDK tạm ngắt'));
                   refreshAllViews();
                 }
               }
@@ -2249,6 +2290,7 @@
 
           onAuthStateChanged(authInstance, (user) => {
             if (user) {
+              lastAuthErrorDetail = '';
               activateSyncForUser();
             }
           });
@@ -2262,34 +2304,32 @@
 
           signInAnonymously(authInstance)
             .then(() => {
+              lastAuthErrorDetail = '';
               activateSyncForUser();
             })
             .catch((authErr) => {
               console.warn('Đăng nhập ẩn danh chưa sẵn sàng hoặc bị chặn, vẫn thử đồng bộ REST:', authErr);
+              const codeText = authErr?.code ? `${authErr.code}` : '';
+              const msgText = authErr?.message ? `${authErr.message}` : '';
+              lastAuthErrorDetail = [codeText, msgText].filter(Boolean).join(': ');
               fetchPatchesViaRestApi(false).then((ok) => {
                 if (ok) {
                   startRealtimeListener();
                 } else {
-                  const codeHint = authErr?.code ? ` (${authErr.code})` : '';
-                  setSyncStatus(
-                    'local',
-                    `Lỗi kết nối/quyền truy cập máy chủ chung${codeHint}. Kiểm tra Anonymous Auth & Firestore Rules trong Firebase Console rồi bấm Thử lại.`
-                  );
+                  setSyncStatus('local', buildFriendlyBackendDiagnostic('Chế độ cục bộ'));
                   refreshAllViews();
                 }
               });
             });
         } catch (initErr) {
           console.error('Lỗi khởi tạo Firebase:', initErr);
-          setSyncStatus(
-            'local',
-            'Không thể khởi tạo SDK Firebase. Đang dùng chế độ lưu cục bộ trên trình duyệt.'
-          );
+          setBackendErrorDetail(initErr);
+          setSyncStatus('local', buildFriendlyBackendDiagnostic('Không thể khởi tạo SDK Firebase'));
           refreshAllViews();
         }
       }
 
-      window.addEventListener('online', () => {
+            window.addEventListener('online', () => {
         showToast('Đã có kết nối mạng trở lại, đang đồng bộ máy chủ chung...', '🌐');
         connectFirebaseRealtime();
       });
