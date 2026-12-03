@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
-  <title>Cây Thông cho người Overthinking 1.0 — Gửi Gắm Suy Nghĩ Ấm Áp</title>
+  <title>Cây Thông cho người Overthinking — Gửi Gắm Suy Nghĩ Ấm Áp</title>
 
   <!-- Tải Tailwind CSS qua CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -369,7 +369,7 @@
             <svg
               id="christmas-tree-svg"
               viewBox="0 0 500 595"
-              class="w-full h-full overflow-visible"
+              class="w-full h-full overflow-visible pointer-events-none"
               role="img"
               aria-label="Cây thông Noel trang trí đèn lấp lánh và ngôi sao vàng trên đỉnh"
             >
@@ -581,7 +581,7 @@
             </svg>
 
             <!-- Các Patch lời chúc thu nhỏ treo trên cây sẽ được render động tại đây -->
-            <div id="tree-patches-layer" class="absolute inset-0"></div>
+            <div id="tree-patches-layer" class="absolute inset-0 z-30 pointer-events-auto"></div>
           </div>
 
           <!-- Thẻ chi tiết Patch đang được chọn / xem -->
@@ -1653,16 +1653,57 @@
       }
 
       /**
-       * Ghi trực tiếp qua Firestore REST API (dùng ID token của Anonymous Auth)
+       * Xây dựng headers gọi Firestore REST API:
+       * - Đính kèm ID token nếu đã đăng nhập ẩn danh thành công
+       * - Vẫn gửi kèm API key để hoạt động khi Firestore Rules mở công khai hoặc token tạm thời chưa sẵn sàng
+       */
+      async function buildFirestoreRestHeaders(includeJsonContentType = false) {
+        const headers = {};
+        if (includeJsonContentType) {
+          headers['Content-Type'] = 'application/json';
+        }
+        try {
+          const currentUser = authInstance?.currentUser;
+          if (currentUser) {
+            const idToken = await currentUser.getIdToken();
+            if (idToken) {
+              headers.Authorization = `Bearer ${idToken}`;
+            }
+          }
+        } catch (tokenErr) {
+          console.warn('Không lấy được ID token, dùng truy cập API key dự phòng:', tokenErr);
+        }
+        return headers;
+      }
+
+      function buildFirestoreCollectionUrl(queryParams = {}) {
+        const url = new URL(
+          `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents/${FIRESTORE_COLLECTION}`
+        );
+        url.searchParams.set('key', FIREBASE_CONFIG.apiKey);
+        Object.entries(queryParams).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && v !== '') {
+            url.searchParams.set(k, String(v));
+          }
+        });
+        return url.toString();
+      }
+
+      function formatPermissionHint(err) {
+        const msg = String(err?.message || err || '');
+        if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) {
+          return 'Lỗi 403 (PERMISSION_DENIED): Hãy kiểm tra Firestore Rules trong Firebase Console (cho phép read/write trên overthinking_patches) và bật Anonymous Sign-in nếu rule yêu cầu request.auth != null.';
+        }
+        return `Chi tiết: ${msg}`;
+      }
+
+      /**
+       * Ghi trực tiếp qua Firestore REST API
        * giúp vượt qua tình trạng kênh WebChannel/gRPC bị kẹt hoặc chặn trên trình duyệt.
        */
       async function createPatchViaRestApi(payload) {
-        const currentUser = authInstance?.currentUser;
-        if (!currentUser) {
-          throw new Error('NO_AUTH_USER');
-        }
-        const idToken = await currentUser.getIdToken();
-        const endpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents/${FIRESTORE_COLLECTION}`;
+        const endpoint = buildFirestoreCollectionUrl();
+        const headers = await buildFirestoreRestHeaders(true);
 
         const fields = {
           sender: { stringValue: payload.sender },
@@ -1682,10 +1723,7 @@
         try {
           const resp = await fetch(endpoint, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${idToken}`,
-            },
+            headers,
             body: JSON.stringify({ fields }),
             signal: controller.signal,
           });
@@ -1725,7 +1763,7 @@
        * sau đó đồng bộ lại danh sách từ Firestore để hiển thị trên mọi máy.
        */
       async function createNewPatch(payload) {
-        if (authInstance?.currentUser) {
+        if (navigator.onLine) {
           try {
             const restDoc = await createPatchViaRestApi(payload);
             hiddenPatchIds.delete(String(restDoc.id));
@@ -1738,7 +1776,7 @@
             return;
           } catch (restErr) {
             console.warn('Ghi qua Firestore REST API gặp lỗi, thử dự phòng qua SDK:', restErr);
-            if (isOnlineShared && dbInstance) {
+            if (dbInstance) {
               try {
                 const docFields = {
                   sender: payload.sender,
@@ -1764,6 +1802,7 @@
                 console.warn('Dự phòng SDK cũng không lưu được:', sdkErr);
               }
             }
+            setSyncStatus('local', formatPermissionHint(restErr));
           }
         }
 
@@ -2060,27 +2099,21 @@
 
       async function fetchPatchesViaRestApi(silent = false) {
         if (!navigator.onLine) return false;
-        const currentUser = authInstance?.currentUser;
-        if (!currentUser) return false;
 
         try {
-          const idToken = await currentUser.getIdToken();
-          const baseEndpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents/${FIRESTORE_COLLECTION}`;
+          const headers = await buildFirestoreRestHeaders(false);
           const collected = [];
           let pageToken = '';
 
           do {
-            const url = new URL(baseEndpoint);
-            url.searchParams.set('pageSize', '100');
-            if (pageToken) {
-              url.searchParams.set('pageToken', pageToken);
-            }
+            const endpointUrl = buildFirestoreCollectionUrl({
+              pageSize: '100',
+              pageToken,
+            });
 
-            const resp = await fetch(url.toString(), {
+            const resp = await fetch(endpointUrl, {
               method: 'GET',
-              headers: {
-                Authorization: `Bearer ${idToken}`,
-              },
+              headers,
             });
 
             const data = await resp.json().catch(() => ({}));
@@ -2109,11 +2142,8 @@
           if (!silent) {
             console.warn('Đồng bộ danh sách qua REST API gặp lỗi:', err);
           }
-          if (!isOnlineShared && remotePatches.length === 0) {
-            setSyncStatus(
-              'local',
-              'Đang hiển thị dữ liệu cục bộ/mẫu tạm thời. Bấm Thử lại để đồng bộ với máy chủ chung.'
-            );
+          if (!isOnlineShared) {
+            setSyncStatus('local', formatPermissionHint(err));
             refreshAllViews();
           }
           return false;
@@ -2126,7 +2156,7 @@
           restPollTimerId = null;
         }
         restPollTimerId = setInterval(() => {
-          if (navigator.onLine && authInstance?.currentUser) {
+          if (navigator.onLine) {
             fetchPatchesViaRestApi(true);
           }
         }, REST_POLL_INTERVAL_MS);
@@ -2223,18 +2253,31 @@
             }
           });
 
+          startRestSyncPolling();
+          fetchPatchesViaRestApi(true).then((ok) => {
+            if (ok) {
+              startRealtimeListener();
+            }
+          });
+
           signInAnonymously(authInstance)
             .then(() => {
               activateSyncForUser();
             })
             .catch((authErr) => {
-              console.error('Lỗi đăng nhập ẩn danh Firebase:', authErr);
-              const codeHint = authErr?.code ? ` (${authErr.code})` : '';
-              setSyncStatus(
-                'local',
-                `Đăng nhập ẩn danh chưa bật hoặc bị chặn${codeHint}. Vào Firebase Console > Authentication > Sign-in method bật Anonymous rồi bấm Thử lại.`
-              );
-              refreshAllViews();
+              console.warn('Đăng nhập ẩn danh chưa sẵn sàng hoặc bị chặn, vẫn thử đồng bộ REST:', authErr);
+              fetchPatchesViaRestApi(false).then((ok) => {
+                if (ok) {
+                  startRealtimeListener();
+                } else {
+                  const codeHint = authErr?.code ? ` (${authErr.code})` : '';
+                  setSyncStatus(
+                    'local',
+                    `Lỗi kết nối/quyền truy cập máy chủ chung${codeHint}. Kiểm tra Anonymous Auth & Firestore Rules trong Firebase Console rồi bấm Thử lại.`
+                  );
+                  refreshAllViews();
+                }
+              });
             });
         } catch (initErr) {
           console.error('Lỗi khởi tạo Firebase:', initErr);
