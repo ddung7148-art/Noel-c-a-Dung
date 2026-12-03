@@ -620,7 +620,7 @@
             </div>
 
             <p id="detail-message" class="mt-3 text-sm sm:text-base text-slate-200 leading-relaxed italic">
-              “Nhấn vào bất kỳ thẻ patch nhỏ nào treo trên cây thông để đọc một dòng tâm sự hay lời vỗ về dịu dàng.”
+              “Nhấn vào bất kỳ thẻ patch nhỏ nào treo trên cây thông để đọc "sít rịt" gì đó cho mom.”
             </p>
             <div id="detail-time" class="mt-2.5 text-xs text-slate-400"></div>
           </div>
@@ -670,7 +670,7 @@
                 name="sender"
                 type="text"
                 maxlength="32"
-                placeholder="Ví dụ: Minh Anh, Người hay nghĩ nhiều..."
+                placeholder="Ví dụ: Phương Thủy, lại ovtk..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 placeholder-slate-400 outline-none transition"
               />
             </div>
@@ -872,7 +872,9 @@
     import {
       getFirestore,
       collection,
+      doc,
       addDoc,
+      deleteDoc,
       onSnapshot,
       serverTimestamp,
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -1050,6 +1052,7 @@
       let unsubscribeFirestore = null;
       let dbInstance = null;
       let authInstance = null;
+      let currentUserUid = '';
 
       // Tham chiếu các phần tử DOM
       const patchesLayer = document.getElementById('tree-patches-layer');
@@ -1375,6 +1378,15 @@
       }
 
       /**
+       * Kiểm tra Patch có thuộc quyền sở hữu của người dùng hiện tại không
+       */
+      function isOwnPatch(patch) {
+        if (!patch) return false;
+        if (patch.isLocalOnly) return true;
+        return Boolean(currentUserUid && patch.authorUid && patch.authorUid === currentUserUid);
+      }
+
+      /**
        * Cập nhật thẻ xem chi tiết Patch đang chọn
        */
       function updateDetailCard() {
@@ -1391,16 +1403,33 @@
           return;
         }
 
+        const owned = isOwnPatch(patch);
+        const isServerOwned = owned && !patch.isLocalOnly && isOnlineShared;
+
         selectedPatchId = patch.id;
         detailIconBox.textContent = patch.icon;
         detailThemeBadge.textContent = THEME_LABELS[patch.theme] || 'Giáng Sinh';
         detailMoodBadge.textContent = patch.mood || 'Gửi lời vỗ về';
-        detailSender.textContent = patch.sender;
+        detailSender.textContent = owned ? `${patch.sender} (Của bạn)` : patch.sender;
         detailMessage.textContent = `“${patch.message}”`;
         detailTime.textContent = `${patch.createdAtText || 'Mùa Giáng Sinh'} • ${
           isOnlineShared && !patch.isLocalOnly ? 'Máy chủ chung' : 'Lưu cục bộ'
         }`;
+
         detailDeleteBtn.classList.remove('hidden');
+        if (isServerOwned) {
+          detailDeleteBtn.textContent = 'Xóa Patch của bạn';
+          detailDeleteBtn.title = 'Xóa vĩnh viễn Patch này khỏi cây thông chung';
+          detailDeleteBtn.className =
+            'px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/40 transition cursor-pointer shrink-0';
+        } else {
+          detailDeleteBtn.textContent = patch.isLocalOnly ? 'Gỡ patch' : 'Ẩn bớt';
+          detailDeleteBtn.title = patch.isLocalOnly
+            ? 'Gỡ patch cục bộ này'
+            : 'Ẩn patch của người khác khỏi góc nhìn trên trình duyệt của bạn';
+          detailDeleteBtn.className =
+            'px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15 transition cursor-pointer shrink-0';
+        }
       }
 
       /**
@@ -1478,22 +1507,41 @@
           nameEl.className = 'font-semibold text-sm text-amber-50 truncate';
           nameEl.textContent = patch.sender;
 
+          const owned = isOwnPatch(patch);
+          const isServerOwned = owned && !patch.isLocalOnly && isOnlineShared;
+
           const moodTag = document.createElement('span');
           moodTag.className = 'hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-amber-200/90 shrink-0';
           moodTag.textContent = patch.mood || 'Vỗ về';
 
           leftInfo.appendChild(miniBadge);
           leftInfo.appendChild(nameEl);
+          if (owned) {
+            const ownTag = document.createElement('span');
+            ownTag.className = 'text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 shrink-0';
+            ownTag.textContent = 'Của bạn';
+            leftInfo.appendChild(ownTag);
+          }
           leftInfo.appendChild(moodTag);
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
-          delBtn.className = 'opacity-75 hover:opacity-100 px-2 py-1 rounded-lg text-xs text-rose-200 hover:bg-rose-500/20 transition cursor-pointer shrink-0';
-          delBtn.textContent = 'Gỡ';
-          delBtn.setAttribute('aria-label', `Gỡ patch của ${patch.sender}`);
+          if (isServerOwned) {
+            delBtn.className =
+              'opacity-85 hover:opacity-100 px-2 py-1 rounded-lg text-xs text-rose-200 hover:bg-rose-500/25 transition cursor-pointer shrink-0';
+            delBtn.textContent = 'Xóa';
+            delBtn.title = 'Xóa vĩnh viễn Patch của bạn khỏi cây thông';
+            delBtn.setAttribute('aria-label', `Xóa patch của ${patch.sender}`);
+          } else {
+            delBtn.className =
+              'opacity-70 hover:opacity-100 px-2 py-1 rounded-lg text-xs text-slate-300 hover:bg-white/10 transition cursor-pointer shrink-0';
+            delBtn.textContent = patch.isLocalOnly ? 'Gỡ' : 'Ẩn';
+            delBtn.title = 'Ẩn patch này khỏi trình duyệt của bạn';
+            delBtn.setAttribute('aria-label', `Ẩn patch của ${patch.sender}`);
+          }
           delBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            hidePatchLocally(patch.id);
+            handleRemoveOrDeletePatch(patch.id);
           });
 
           topRow.appendChild(leftInfo);
@@ -1510,7 +1558,7 @@
       }
 
       /**
-       * Gỡ patch khỏi góc nhìn hiện tại (an toàn cho máy chủ chung, không xóa dữ liệu chung của người khác)
+       * Ẩn patch khỏi góc nhìn trên trình duyệt hiện tại (không xóa dữ liệu chung của người khác)
        */
       function hidePatchLocally(patchId) {
         const target = patches.find((p) => p.id === patchId);
@@ -1519,7 +1567,7 @@
         hiddenPatchIds.add(String(patchId));
         saveHiddenPatchIds();
 
-        if (!isOnlineShared) {
+        if (!isOnlineShared || target.isLocalOnly) {
           localPatches = localPatches.filter((p) => p.id !== patchId);
           saveLocalPatches();
         }
@@ -1529,7 +1577,78 @@
         }
 
         refreshAllViews();
-        showToast(`Đã gỡ Patch của "${target.sender}" khỏi góc nhìn của bạn.`, '🍃');
+        showToast(
+          target.isLocalOnly
+            ? `Đã gỡ Patch cục bộ của "${target.sender}".`
+            : `Đã ẩn Patch của "${target.sender}" khỏi góc nhìn của bạn.`,
+          '🍃'
+        );
+      }
+
+      /**
+       * Xóa vĩnh viễn Patch của chính người dùng khỏi Firestore (REST API + SDK fallback)
+       */
+      async function deletePatchFromServer(patchId) {
+        const headers = await buildFirestoreRestHeaders(false);
+        const dbCandidates = [
+          activeDatabaseId,
+          ...CANDIDATE_DATABASE_IDS.filter((id) => id !== activeDatabaseId),
+        ];
+
+        let lastErr = null;
+        for (const candidateDbId of dbCandidates) {
+          const docUrl = buildFirestoreDocumentUrl(patchId, candidateDbId);
+          try {
+            const resp = await fetch(docUrl, {
+              method: 'DELETE',
+              headers,
+            });
+            if (!resp.ok) {
+              const data = await resp.json().catch(() => ({}));
+              throw new Error(extractGoogleApiErrorMessage(resp.status, data, 'REST_DELETE'));
+            }
+            activeDatabaseId = candidateDbId;
+            return true;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+
+        if (dbInstance) {
+          await deleteDoc(doc(dbInstance, FIRESTORE_COLLECTION, String(patchId)));
+          return true;
+        }
+
+        throw lastErr || new Error('DELETE_FAILED');
+      }
+
+      /**
+       * Xử lý nút Xóa / Ẩn Patch:
+       * - Nếu là Patch do chính người dùng tạo (khớp authorUid): xóa vĩnh viễn trên Firestore
+       * - Nếu là Patch của người khác hoặc dữ liệu mẫu: chỉ ẩn cục bộ trên trình duyệt hiện tại
+       */
+      async function handleRemoveOrDeletePatch(patchId) {
+        const target = patches.find((p) => p.id === patchId);
+        if (!target) return;
+
+        if (isOwnPatch(target) && !target.isLocalOnly && isOnlineShared) {
+          try {
+            await deletePatchFromServer(patchId);
+            remotePatches = remotePatches.filter((p) => p.id !== patchId);
+            if (selectedPatchId === patchId) {
+              selectedPatchId = null;
+            }
+            refreshAllViews();
+            showToast(`Đã xóa vĩnh viễn Patch của "${target.sender}" khỏi cây thông.`, '🗑️');
+          } catch (err) {
+            console.warn('Không thể xóa Patch trên Firestore:', err);
+            setBackendErrorDetail(err);
+            showToast('Không thể xóa Patch trên máy chủ (kiểm tra kết nối hoặc Rules).', '⚠️');
+          }
+          return;
+        }
+
+        hidePatchLocally(patchId);
       }
 
       /**
@@ -1671,18 +1790,54 @@
         if (lastBackendErrorDetail) {
           parts.push(`Firestore: ${lastBackendErrorDetail}`);
         }
-        if (lastBackendErrorDetail.includes('403') || lastBackendErrorDetail.includes('PERMISSION_DENIED') || lastAuthErrorDetail.includes('403')) {
+        if (
+          lastAuthErrorDetail.includes('operation-not-allowed') ||
+          lastAuthErrorDetail.includes('admin-restricted-operation')
+        ) {
           parts.push(
-            'Nếu Firestore Rules đã mở public, hãy kiểm tra Google Cloud Console → APIs & Services → Credentials → API key (noel-for-overtk) xem có đang giới hạn HTTP referrers hoặc chặn Cloud Firestore API không.'
+            'Hãy bật Anonymous trong Firebase Console → Authentication → Sign-in method để lưu Patch kèm authorUid.'
+          );
+        } else if (
+          lastBackendErrorDetail.includes('403') ||
+          lastBackendErrorDetail.includes('PERMISSION_DENIED') ||
+          lastAuthErrorDetail.includes('403')
+        ) {
+          parts.push(
+            'Kiểm tra Firestore Rules (đã Publish) và bật Anonymous Sign-in trong Firebase Console → Authentication.'
           );
         }
         return parts.join(' • ');
       }
 
       /**
-       * Xây dựng headers gọi Firestore REST API:
-       * - Đính kèm ID token nếu đã đăng nhập ẩn danh thành công
-       * - Vẫn gửi kèm API key để hoạt động khi Firestore Rules mở công khai
+       * Đảm bảo người dùng đã có phiên đăng nhập ẩn danh để lấy authorUid hợp lệ
+       */
+      async function ensureAnonymousUid() {
+        if (authInstance?.currentUser?.uid) {
+          currentUserUid = authInstance.currentUser.uid;
+          return currentUserUid;
+        }
+        if (!authInstance) {
+          throw new Error('FIREBASE_AUTH_NOT_INITIALIZED');
+        }
+        try {
+          const cred = await signInAnonymously(authInstance);
+          currentUserUid = cred?.user?.uid || authInstance?.currentUser?.uid || '';
+          lastAuthErrorDetail = '';
+          if (!currentUserUid) {
+            throw new Error('ANONYMOUS_UID_EMPTY');
+          }
+          return currentUserUid;
+        } catch (err) {
+          const codeText = err?.code ? `${err.code}` : '';
+          const msgText = err?.message ? `${err.message}` : '';
+          lastAuthErrorDetail = [codeText, msgText].filter(Boolean).join(': ');
+          throw err;
+        }
+      }
+
+      /**
+       * Xây dựng headers gọi Firestore REST API (đính kèm Bearer ID token của Anonymous Auth)
        */
       async function buildFirestoreRestHeaders(includeJsonContentType = false) {
         const headers = {};
@@ -1726,6 +1881,14 @@
         return url.toString();
       }
 
+      function buildFirestoreDocumentUrl(docId, dbId = activeDatabaseId) {
+        const url = new URL(
+          `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${dbId}/documents/${FIRESTORE_COLLECTION}/${encodeURIComponent(docId)}`
+        );
+        url.searchParams.set('key', FIREBASE_CONFIG.apiKey);
+        return url.toString();
+      }
+
       function formatPermissionHint(err) {
         setBackendErrorDetail(err);
         const msg = String(err?.message || err || '');
@@ -1736,9 +1899,9 @@
       }
 
       /**
-       * Ghi trực tiếp qua Firestore REST API (tự động thử lần lượt db 'default' và '(default)' nếu cần)
+       * Ghi trực tiếp qua Firestore REST API kèm authorUid của người tạo
        */
-      async function createPatchViaRestApi(payload) {
+      async function createPatchViaRestApi(payload, authorUid) {
         const headers = await buildFirestoreRestHeaders(true);
         const fields = {
           sender: { stringValue: payload.sender },
@@ -1750,6 +1913,7 @@
           slotIndex: { integerValue: String(payload.slotIndex) },
           createdAtClient: { stringValue: payload.createdAtText },
           createdAt: { timestampValue: new Date().toISOString() },
+          authorUid: { stringValue: authorUid },
         };
 
         const dbCandidates = [
@@ -1830,27 +1994,28 @@
       }
 
       /**
-       * Tạo Patch mới: ưu tiên lưu lên Firestore (REST API rồi SDK);
-       * nếu gặp 403 hoặc lỗi mạng thì vẫn lưu vào bộ nhớ cục bộ và hiển thị ngay trên cây thông.
+       * Tạo Patch mới: xác thực ẩn danh lấy authorUid, ưu tiên lưu lên Firestore (REST API rồi SDK);
+       * nếu chưa bật Anonymous Auth hoặc mất mạng thì lưu cục bộ và hiển thị ngay trên cây thông.
        */
       async function createNewPatch(payload) {
         if (navigator.onLine) {
           try {
-            const restDoc = await createPatchViaRestApi(payload);
-            lastBackendErrorDetail = '';
-            hiddenPatchIds.delete(String(restDoc.id));
-            saveHiddenPatchIds();
-            selectedPatchId = restDoc.id;
-            resetViewFiltersForNewOrReloadedPatches();
-            await fetchPatchesViaRestApi(true).catch(() => {});
-            setSyncStatus('online');
-            showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
-            return;
-          } catch (restErr) {
-            console.warn('Ghi qua Firestore REST API gặp lỗi, thử dự phòng qua SDK:', restErr);
-            setBackendErrorDetail(restErr);
-            if (dbInstance) {
-              try {
+            const authorUid = await ensureAnonymousUid();
+            try {
+              const restDoc = await createPatchViaRestApi(payload, authorUid);
+              lastBackendErrorDetail = '';
+              hiddenPatchIds.delete(String(restDoc.id));
+              saveHiddenPatchIds();
+              selectedPatchId = restDoc.id;
+              resetViewFiltersForNewOrReloadedPatches();
+              await fetchPatchesViaRestApi(true).catch(() => {});
+              setSyncStatus('online');
+              showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
+              return;
+            } catch (restErr) {
+              console.warn('Ghi qua Firestore REST API gặp lỗi, thử dự phòng qua SDK:', restErr);
+              setBackendErrorDetail(restErr);
+              if (dbInstance) {
                 const docFields = {
                   sender: payload.sender,
                   name: payload.sender,
@@ -1861,6 +2026,7 @@
                   slotIndex: payload.slotIndex,
                   createdAt: serverTimestamp(),
                   createdAtClient: payload.createdAtText,
+                  authorUid,
                 };
                 const docRef = await addPatchWithTimeout(dbInstance, docFields, 5000);
                 lastBackendErrorDetail = '';
@@ -1872,10 +2038,12 @@
                 fetchPatchesViaRestApi(true).catch(() => {});
                 showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
                 return;
-              } catch (sdkErr) {
-                console.warn('Dự phòng SDK cũng không lưu được:', sdkErr);
-                setBackendErrorDetail(sdkErr);
               }
+            }
+          } catch (writeOrAuthErr) {
+            console.warn('Không thể ghi lên Firestore, chuyển sang chế độ cục bộ:', writeOrAuthErr);
+            if (!lastAuthErrorDetail) {
+              setBackendErrorDetail(writeOrAuthErr);
             }
           }
         }
@@ -1988,7 +2156,7 @@
 
         detailDeleteBtn.addEventListener('click', () => {
           if (selectedPatchId) {
-            hidePatchLocally(selectedPatchId);
+            handleRemoveOrDeletePatch(selectedPatchId);
           }
         });
 
@@ -2144,6 +2312,7 @@
         const iconVal = parseFirestoreFieldValue(fields.icon) ?? '⭐';
         const createdAtClientVal = parseFirestoreFieldValue(fields.createdAtClient);
         const createdAtVal = parseFirestoreFieldValue(fields.createdAt);
+        const authorUidVal = parseFirestoreFieldValue(fields.authorUid);
 
         return {
           id: String(docId),
@@ -2155,6 +2324,7 @@
           createdAtText: formatCreatedAt(createdAtVal, createdAtClientVal),
           createdAtMs: extractCreatedAtMs(createdAtVal, idx + 1),
           slotIndex: slot,
+          authorUid: String(authorUidVal || ''),
           isLocalOnly: false,
         };
       }
@@ -2302,6 +2472,7 @@
                     createdAtText: formatCreatedAt(data.createdAt, data.createdAtClient),
                     createdAtMs: extractCreatedAtMs(data.createdAt, idx + 1),
                     slotIndex: slot,
+                    authorUid: String(data.authorUid || ''),
                     isLocalOnly: false,
                   });
                   idx += 1;
@@ -2335,6 +2506,7 @@
 
           onAuthStateChanged(authInstance, (user) => {
             if (user) {
+              currentUserUid = user.uid || '';
               lastAuthErrorDetail = '';
               activateSyncForUser();
             }
@@ -2345,7 +2517,8 @@
           fetchPatchesViaRestApi(true);
 
           signInAnonymously(authInstance)
-            .then(() => {
+            .then((cred) => {
+              currentUserUid = cred?.user?.uid || authInstance?.currentUser?.uid || '';
               lastAuthErrorDetail = '';
               activateSyncForUser();
             })
