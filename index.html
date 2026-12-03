@@ -899,6 +899,8 @@
 
       const FIRESTORE_COLLECTION = 'overthinking_patches';
       const FIRESTORE_DATABASE_ID = 'default';
+      const CANDIDATE_DATABASE_IDS = ['default', '(default)'];
+      let activeDatabaseId = FIRESTORE_DATABASE_ID;
       const LOCAL_STORAGE_KEY = 'overthinking_tree_patches_fallback_v1';
       const HIDDEN_LOCAL_IDS_KEY = 'overthinking_tree_hidden_ids_v1';
       const FIRESTORE_WRITE_TIMEOUT_MS = 10000;
@@ -1671,7 +1673,7 @@
         }
         if (lastBackendErrorDetail.includes('403') || lastBackendErrorDetail.includes('PERMISSION_DENIED') || lastAuthErrorDetail.includes('403')) {
           parts.push(
-            'Nếu đang bật Anonymous Auth, hãy kiểm tra Firestore Rules trong Firebase Console (noel-for-overtk) cho phép read/create trên collection overthinking_patches và bấm Publish.'
+            'Nếu Firestore Rules đã mở public, hãy kiểm tra Google Cloud Console → APIs & Services → Credentials → API key (noel-for-overtk) xem có đang giới hạn HTTP referrers hoặc chặn Cloud Firestore API không.'
           );
         }
         return parts.join(' • ');
@@ -1701,9 +1703,19 @@
         return headers;
       }
 
-      function buildFirestoreCollectionUrl(queryParams = {}) {
+      function extractGoogleApiErrorMessage(respStatus, data, prefix = 'REST') {
+        const apiMsg = data?.error?.message || `HTTP ${respStatus}`;
+        const apiStatus = data?.error?.status || `HTTP_${respStatus}`;
+        const detailReason = Array.isArray(data?.error?.details)
+          ? data.error.details.map((d) => d?.reason).filter(Boolean).join(', ')
+          : '';
+        const reasonSuffix = detailReason ? ` [${detailReason}]` : '';
+        return `${prefix}_${apiStatus}${reasonSuffix} (db=${activeDatabaseId}): ${apiMsg}`;
+      }
+
+      function buildFirestoreCollectionUrl(queryParams = {}, dbId = activeDatabaseId) {
         const url = new URL(
-          `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents/${FIRESTORE_COLLECTION}`
+          `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${dbId}/documents/${FIRESTORE_COLLECTION}`
         );
         url.searchParams.set('key', FIREBASE_CONFIG.apiKey);
         Object.entries(queryParams).forEach(([k, v]) => {
@@ -1724,12 +1736,10 @@
       }
 
       /**
-       * Ghi trực tiếp qua Firestore REST API
+       * Ghi trực tiếp qua Firestore REST API (tự động thử lần lượt db 'default' và '(default)' nếu cần)
        */
       async function createPatchViaRestApi(payload) {
-        const endpoint = buildFirestoreCollectionUrl();
         const headers = await buildFirestoreRestHeaders(true);
-
         const fields = {
           sender: { stringValue: payload.sender },
           name: { stringValue: payload.sender },
@@ -1742,30 +1752,43 @@
           createdAt: { timestampValue: new Date().toISOString() },
         };
 
-        const controller = new AbortController();
-        const timerId = setTimeout(() => controller.abort(), FIRESTORE_WRITE_TIMEOUT_MS);
+        const dbCandidates = [
+          activeDatabaseId,
+          ...CANDIDATE_DATABASE_IDS.filter((id) => id !== activeDatabaseId),
+        ];
 
-        try {
-          const resp = await fetch(endpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ fields }),
-            signal: controller.signal,
-          });
+        let lastErr = null;
+        for (const candidateDbId of dbCandidates) {
+          const endpoint = buildFirestoreCollectionUrl({}, candidateDbId);
+          const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), FIRESTORE_WRITE_TIMEOUT_MS);
 
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            const apiMsg = data?.error?.message || `HTTP ${resp.status}`;
-            const apiStatus = data?.error?.status || `HTTP_${resp.status}`;
-            throw new Error(`REST_${apiStatus}: ${apiMsg}`);
+          try {
+            const resp = await fetch(endpoint, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ fields }),
+              signal: controller.signal,
+            });
+
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              activeDatabaseId = candidateDbId;
+              throw new Error(extractGoogleApiErrorMessage(resp.status, data, 'REST_POST'));
+            }
+
+            activeDatabaseId = candidateDbId;
+            const fullName = String(data?.name || '');
+            const docId = fullName.split('/').pop() || `rest-${Date.now()}`;
+            return { id: docId };
+          } catch (err) {
+            lastErr = err;
+          } finally {
+            clearTimeout(timerId);
           }
-
-          const fullName = String(data?.name || '');
-          const docId = fullName.split('/').pop() || `rest-${Date.now()}`;
-          return { id: docId };
-        } finally {
-          clearTimeout(timerId);
         }
+
+        throw lastErr || new Error('REST_POST_FAILED');
       }
 
       function resetViewFiltersForNewOrReloadedPatches() {
@@ -1819,7 +1842,7 @@
             saveHiddenPatchIds();
             selectedPatchId = restDoc.id;
             resetViewFiltersForNewOrReloadedPatches();
-            await fetchPatchesViaRestApi(true);
+            await fetchPatchesViaRestApi(true).catch(() => {});
             setSyncStatus('online');
             showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
             return;
@@ -1839,14 +1862,14 @@
                   createdAt: serverTimestamp(),
                   createdAtClient: payload.createdAtText,
                 };
-                const docRef = await addPatchWithTimeout(dbInstance, docFields, 4000);
+                const docRef = await addPatchWithTimeout(dbInstance, docFields, 5000);
                 lastBackendErrorDetail = '';
                 hiddenPatchIds.delete(String(docRef.id));
                 saveHiddenPatchIds();
                 selectedPatchId = docRef.id;
                 resetViewFiltersForNewOrReloadedPatches();
-                await fetchPatchesViaRestApi(true);
                 setSyncStatus('online');
+                fetchPatchesViaRestApi(true).catch(() => {});
                 showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
                 return;
               } catch (sdkErr) {
@@ -2136,59 +2159,79 @@
         };
       }
 
+      async function fetchPatchesFromSpecificDb(dbId, headers) {
+        const collected = [];
+        let pageToken = '';
+
+        do {
+          const endpointUrl = buildFirestoreCollectionUrl(
+            {
+              pageSize: '100',
+              pageToken,
+            },
+            dbId
+          );
+
+          const resp = await fetch(endpointUrl, {
+            method: 'GET',
+            headers,
+          });
+
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            activeDatabaseId = dbId;
+            throw new Error(extractGoogleApiErrorMessage(resp.status, data, 'REST_GET'));
+          }
+
+          const docs = Array.isArray(data.documents) ? data.documents : [];
+          docs.forEach((docItem) => {
+            const docId = String(docItem.name || '').split('/').pop();
+            if (!docId) return;
+            collected.push(mapFirestoreFieldsToPatch(docId, docItem.fields, collected.length));
+          });
+
+          pageToken = data.nextPageToken || '';
+        } while (pageToken);
+
+        return collected;
+      }
+
       async function fetchPatchesViaRestApi(silent = false) {
         if (!navigator.onLine) return false;
 
-        try {
-          const headers = await buildFirestoreRestHeaders(false);
-          const collected = [];
-          let pageToken = '';
+        const headers = await buildFirestoreRestHeaders(false);
+        const dbCandidates = [
+          activeDatabaseId,
+          ...CANDIDATE_DATABASE_IDS.filter((id) => id !== activeDatabaseId),
+        ];
 
-          do {
-            const endpointUrl = buildFirestoreCollectionUrl({
-              pageSize: '100',
-              pageToken,
-            });
-
-            const resp = await fetch(endpointUrl, {
-              method: 'GET',
-              headers,
-            });
-
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-              const apiMsg = data?.error?.message || `HTTP ${resp.status}`;
-              const apiStatus = data?.error?.status || `HTTP_${resp.status}`;
-              throw new Error(`REST_GET_${apiStatus}: ${apiMsg}`);
-            }
-
-            const docs = Array.isArray(data.documents) ? data.documents : [];
-            docs.forEach((docItem) => {
-              const docId = String(docItem.name || '').split('/').pop();
-              if (!docId) return;
-              collected.push(mapFirestoreFieldsToPatch(docId, docItem.fields, collected.length));
-            });
-
-            pageToken = data.nextPageToken || '';
-          } while (pageToken);
-
-          collected.sort((a, b) => a.createdAtMs - b.createdAtMs);
-          lastBackendErrorDetail = '';
-          remotePatches = collected;
-          setSyncStatus('online');
-          refreshAllViews();
-          return true;
-        } catch (err) {
-          if (!silent) {
-            console.warn('Đồng bộ danh sách qua REST API gặp lỗi:', err);
-          }
-          setBackendErrorDetail(err);
-          if (!isOnlineShared) {
-            setSyncStatus('local', buildFriendlyBackendDiagnostic('Đang hiển thị dữ liệu cục bộ'));
+        let lastErr = null;
+        for (const candidateDbId of dbCandidates) {
+          try {
+            const collected = await fetchPatchesFromSpecificDb(candidateDbId, headers);
+            activeDatabaseId = candidateDbId;
+            collected.sort((a, b) => a.createdAtMs - b.createdAtMs);
+            lastBackendErrorDetail = '';
+            remotePatches = collected;
+            setSyncStatus('online');
             refreshAllViews();
+            return true;
+          } catch (err) {
+            lastErr = err;
           }
-          return false;
         }
+
+        if (!silent && lastErr) {
+          console.warn('Đồng bộ danh sách qua REST API gặp lỗi:', lastErr);
+        }
+        if (lastErr) {
+          setBackendErrorDetail(lastErr);
+        }
+        if (!isOnlineShared) {
+          setSyncStatus('local', buildFriendlyBackendDiagnostic('Đang hiển thị dữ liệu cục bộ'));
+          refreshAllViews();
+        }
+        return false;
       }
 
       function startRestSyncPolling() {
@@ -2210,6 +2253,7 @@
         }
 
         lastAuthErrorDetail = '';
+        activeDatabaseId = FIRESTORE_DATABASE_ID;
         setSyncStatus('connecting');
 
         if (!navigator.onLine) {
@@ -2224,7 +2268,7 @@
         try {
           const app = initializeApp(FIREBASE_CONFIG, 'noel-overtk-app');
           authInstance = getAuth(app);
-          dbInstance = getFirestore(app);
+          dbInstance = getFirestore(app, activeDatabaseId);
 
           let hasStartedSnapshot = false;
 
@@ -2285,6 +2329,7 @@
           const activateSyncForUser = async () => {
             startRestSyncPolling();
             await fetchPatchesViaRestApi(true);
+            dbInstance = getFirestore(app, activeDatabaseId);
             startRealtimeListener();
           };
 
@@ -2296,11 +2341,8 @@
           });
 
           startRestSyncPolling();
-          fetchPatchesViaRestApi(true).then((ok) => {
-            if (ok) {
-              startRealtimeListener();
-            }
-          });
+          startRealtimeListener();
+          fetchPatchesViaRestApi(true);
 
           signInAnonymously(authInstance)
             .then(() => {
@@ -2308,14 +2350,12 @@
               activateSyncForUser();
             })
             .catch((authErr) => {
-              console.warn('Đăng nhập ẩn danh chưa sẵn sàng hoặc bị chặn, vẫn thử đồng bộ REST:', authErr);
+              console.warn('Đăng nhập ẩn danh chưa bật hoặc bị chặn (bỏ qua nếu Firestore Rules mở public):', authErr);
               const codeText = authErr?.code ? `${authErr.code}` : '';
               const msgText = authErr?.message ? `${authErr.message}` : '';
               lastAuthErrorDetail = [codeText, msgText].filter(Boolean).join(': ');
               fetchPatchesViaRestApi(false).then((ok) => {
-                if (ok) {
-                  startRealtimeListener();
-                } else {
+                if (!ok && !isOnlineShared) {
                   setSyncStatus('local', buildFriendlyBackendDiagnostic('Chế độ cục bộ'));
                   refreshAllViews();
                 }
