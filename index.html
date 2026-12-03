@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
-  <title>Cây Thông cho người Overthinking — Gửi Gắm Suy Nghĩ Ấm Áp</title>
+  <title>Cây Thông cho người Overthinking — Gửi gắm lời happy hoặc ko happy </title>
 
   <!-- Tải Tailwind CSS qua CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -687,7 +687,7 @@
               >
                 <option value="Cần một cái ôm">🫂 Cần một cái ôm</option>
                 <option value="Đang nghĩ hơi nhiều">🌀 Đang nghĩ hơi nhiều</option>
-                <option value="Muốn thả lỏng">🍃 Muốn thả lỏng</option>
+                <option value="Muốn thả lỏng">🍃 Muốn than</option>
                 <option value="Gửi lời vỗ về">🕯️ Gửi lời vỗ về</option>
               </select>
             </div>
@@ -696,7 +696,7 @@
             <div>
               <div class="flex items-center justify-between mb-1.5">
                 <label for="message-input" class="block text-xs sm:text-sm font-medium text-amber-100">
-                  Điều bạn đang nghĩ / Lời vỗ về <span class="text-rose-400">*</span>
+                  Điều bạn đang nghĩ / lời happy birthdayTD <span class="text-rose-400">*</span>
                 </label>
                 <span id="char-counter" class="text-xs text-slate-400">0/220</span>
               </div>
@@ -704,8 +704,8 @@
                 id="message-input"
                 name="message"
                 rows="3"
-                maxlength="220"
-                placeholder="Hôm nay mình đã cố gắng đủ rồi. Không cần giải quyết hết mọi thứ ngay đêm nay đâu..."
+                maxlength="1220"
+                placeholder="Hôm nay mom đã cố quá ròi. Nhắm mắt và quên dụ kthp đi..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-amber-200/25 focus:border-amber-300 focus:ring-2 focus:ring-amber-400/20 text-sm text-amber-50 placeholder-slate-400 outline-none transition resize-none"
               ></textarea>
             </div>
@@ -943,9 +943,9 @@
       const SAMPLE_PATCHES = [
         {
           id: 'sample-1',
-          sender: 'Minh Anh',
+          sender: 'VD Tiến Dũng 1',
           mood: 'Gửi lời vỗ về',
-          message: 'Hôm nay mình đã cố gắng rất nhiều rồi. Mùa Noel này xin phép tạm gác vài chuyện chưa có lời giải.',
+          message: 'Ước gì noel này có ny.',
           theme: 'crimson',
           icon: '🎄',
           createdAtText: 'Đêm Giáng Sinh',
@@ -954,9 +954,9 @@
         },
         {
           id: 'sample-2',
-          sender: 'Khánh Vy',
+          sender: 'Tiến Dũng 2',
           mood: 'Muốn thả lỏng',
-          message: 'Không phải im lặng là có chuyện gì xấu đâu. Đôi khi chỉ là lòng đang cần một khoảng thở ấm áp.',
+          message: 'Người đừng lặng im đến thế vì lặng im sẽ giết die con tim.',
           theme: 'gold',
           icon: '⭐',
           createdAtText: 'Hôm nay',
@@ -965,9 +965,9 @@
         },
         {
           id: 'sample-3',
-          sender: 'Hoàng Nam',
+          sender: 'Tiến Dũng 3',
           mood: 'Cần một cái ôm',
-          message: 'Tuyết rơi nhẹ thế này thì cứ đi chậm lại một nhịp cũng chẳng sao cả. Chúc bạn một đêm yên bình.',
+          message: 'Hỡi người lưu toi chỉ với 1 chữ D. Mùa đông này lạnh, nc mắt chảy là đóng băng đó.',
           theme: 'pine',
           icon: '❄️',
           createdAtText: 'Hôm nay',
@@ -987,9 +987,9 @@
         },
         {
           id: 'sample-5',
-          sender: 'Phương Thảo',
+          sender: 'TAO',
           mood: 'Gửi lời vỗ về',
-          message: 'Nếu câu nói lúc nãy cứ lặp lại trong đầu, hãy thử hít sâu và nhường chỗ cho tiếng chuông Giáng Sinh.',
+          message: 'Hình như m còn thiếu t mấy kèo đó.',
           theme: 'crimson',
           icon: '🔔',
           createdAtText: 'Vừa xong',
@@ -1012,7 +1012,7 @@
       // Các lời vỗ về gợi ý nhanh khi nhấn nút "Gợi ý"
       const RANDOM_SUGGESTIONS = [
         {
-          sender: 'Người bạn mùa đông',
+          sender: 'Pthy, TD, Friends',
           mood: 'Muốn thả lỏng',
           message: 'Chuyện ngày mai để ngày mai tính tiếp. Tối nay cứ uống một ngụm ấm và để đầu óc được nghỉ ngơi.',
           theme: 'cream',
