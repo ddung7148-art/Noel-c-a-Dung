@@ -873,6 +873,7 @@
       getFirestore,
       collection,
       addDoc,
+      getDocs,
       onSnapshot,
       serverTimestamp,
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -1726,7 +1727,7 @@
           try {
             const docRef = await addPatchWithTimeout(dbInstance, docFields);
             selectedPatchId = docRef.id;
-            await fetchPatchesViaRestApi(true);
+            await fetchPatchesViaSdk(true);
             showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
             return;
           } catch (sdkErr) {
@@ -1734,7 +1735,7 @@
             try {
               const restDoc = await createPatchViaRestApi(payload);
               selectedPatchId = restDoc.id;
-              await fetchPatchesViaRestApi(true);
+              await fetchPatchesViaSdk(true);
               setSyncStatus('online');
               showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
               return;
@@ -1757,7 +1758,7 @@
           try {
             const restDoc = await createPatchViaRestApi(payload);
             selectedPatchId = restDoc.id;
-            await fetchPatchesViaRestApi(true);
+            await fetchPatchesViaSdk(true);
             setSyncStatus('online');
             showToast(`Đã treo Patch của "${payload.sender}" lên máy chủ chung!`, payload.icon);
             return;
@@ -2009,119 +2010,75 @@
       }
 
       /**
-       * Kết nối Firebase Auth (Anonymous) & Firestore Realtime (onSnapshot)
+       * Kết nối Firebase Auth (Anonymous), đọc dữ liệu qua Firestore SDK (getDocs) & lắng nghe realtime (onSnapshot)
        */
-      
-      const REST_POLL_INTERVAL_MS = 5000;
-      let restPollTimerId = null;
+      const SDK_POLL_INTERVAL_MS = 5000;
+      let sdkPollTimerId = null;
 
-      function parseFirestoreFieldValue(fieldObj) {
-        if (!fieldObj || typeof fieldObj !== 'object') return undefined;
-        if ('stringValue' in fieldObj) return fieldObj.stringValue;
-        if ('integerValue' in fieldObj) return Number(fieldObj.integerValue);
-        if ('doubleValue' in fieldObj) return Number(fieldObj.doubleValue);
-        if ('booleanValue' in fieldObj) return Boolean(fieldObj.booleanValue);
-        if ('timestampValue' in fieldObj) return fieldObj.timestampValue;
-        return undefined;
+      function mapSnapshotToPatches(snapshot) {
+        const items = [];
+        let idx = 0;
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() || {};
+          const safeTheme = THEME_LABELS[data.theme] ? data.theme : 'crimson';
+          const slot =
+            typeof data.slotIndex === 'number' && data.slotIndex >= 0 && data.slotIndex < TREE_ANCHOR_SLOTS.length
+              ? data.slotIndex
+              : idx % TREE_ANCHOR_SLOTS.length;
+          const resolvedSender = String(data.sender || data.name || 'Ẩn danh').slice(0, 32);
+
+          items.push({
+            id: docSnap.id,
+            sender: resolvedSender,
+            mood: String(data.mood || 'Gửi lời vỗ về').slice(0, 40),
+            message: String(data.message || '').slice(0, 220),
+            theme: safeTheme,
+            icon: data.icon || '⭐',
+            createdAtText: formatCreatedAt(data.createdAt, data.createdAtClient),
+            createdAtMs: extractCreatedAtMs(data.createdAt, idx + 1),
+            slotIndex: slot,
+            isLocalOnly: false,
+          });
+          idx += 1;
+        });
+
+        items.sort((a, b) => a.createdAtMs - b.createdAtMs);
+        return items;
       }
 
-      function mapFirestoreFieldsToPatch(docId, rawFields, idx) {
-        const fields = rawFields || {};
-        const safeTheme = THEME_LABELS[parseFirestoreFieldValue(fields.theme)]
-          ? parseFirestoreFieldValue(fields.theme)
-          : 'crimson';
-        const rawSlot = parseFirestoreFieldValue(fields.slotIndex);
-        const slot =
-          typeof rawSlot === 'number' && Number.isFinite(rawSlot) && rawSlot >= 0 && rawSlot < TREE_ANCHOR_SLOTS.length
-            ? rawSlot
-            : idx % TREE_ANCHOR_SLOTS.length;
-
-        const senderVal = parseFirestoreFieldValue(fields.sender) ?? parseFirestoreFieldValue(fields.name) ?? 'Ẩn danh';
-        const moodVal = parseFirestoreFieldValue(fields.mood) ?? 'Gửi lời vỗ về';
-        const messageVal = parseFirestoreFieldValue(fields.message) ?? '';
-        const iconVal = parseFirestoreFieldValue(fields.icon) ?? '⭐';
-        const createdAtClientVal = parseFirestoreFieldValue(fields.createdAtClient);
-        const createdAtVal = parseFirestoreFieldValue(fields.createdAt);
-
-        return {
-          id: String(docId),
-          sender: String(senderVal).slice(0, 32),
-          mood: String(moodVal).slice(0, 40),
-          message: String(messageVal).slice(0, 220),
-          theme: safeTheme,
-          icon: String(iconVal || '⭐'),
-          createdAtText: formatCreatedAt(createdAtVal, createdAtClientVal),
-          createdAtMs: extractCreatedAtMs(createdAtVal, idx + 1),
-          slotIndex: slot,
-          isLocalOnly: false,
-        };
-      }
-
-      async function fetchPatchesViaRestApi(silent = false) {
-        if (!navigator.onLine) return false;
-        const currentUser = authInstance?.currentUser;
-        if (!currentUser) return false;
+      async function fetchPatchesViaSdk(silent = false) {
+        if (!navigator.onLine || !dbInstance) return false;
 
         try {
-          const idToken = await currentUser.getIdToken();
-          const baseEndpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents/${FIRESTORE_COLLECTION}`;
-          const collected = [];
-          let pageToken = '';
-
-          do {
-            const url = new URL(baseEndpoint);
-            url.searchParams.set('pageSize', '100');
-            if (pageToken) {
-              url.searchParams.set('pageToken', pageToken);
-            }
-
-            const resp = await fetch(url.toString(), {
-              method: 'GET',
-              headers: {
-                Authorization: `Bearer ${idToken}`,
-              },
-            });
-
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-              const apiMsg = data?.error?.message || `HTTP ${resp.status}`;
-              const apiStatus = data?.error?.status || `HTTP_${resp.status}`;
-              throw new Error(`REST_GET_${apiStatus}: ${apiMsg}`);
-            }
-
-            const docs = Array.isArray(data.documents) ? data.documents : [];
-            docs.forEach((docItem) => {
-              const docId = String(docItem.name || '').split('/').pop();
-              if (!docId) return;
-              collected.push(mapFirestoreFieldsToPatch(docId, docItem.fields, collected.length));
-            });
-
-            pageToken = data.nextPageToken || '';
-          } while (pageToken);
-
-          collected.sort((a, b) => a.createdAtMs - b.createdAtMs);
-          remotePatches = collected;
+          const snap = await getDocs(collection(dbInstance, FIRESTORE_COLLECTION));
+          remotePatches = mapSnapshotToPatches(snap);
           setSyncStatus('online');
           refreshAllViews();
           return true;
         } catch (err) {
           if (!silent) {
-            console.warn('Đồng bộ danh sách qua REST API gặp lỗi:', err);
+            console.warn('Đồng bộ danh sách qua Firestore SDK (getDocs) gặp lỗi:', err);
           }
+          const codeHint = err?.code ? ` (${err.code})` : '';
+          setSyncStatus(
+            'local',
+            `Không thể đọc dữ liệu qua Firestore SDK${codeHint}. Đang hiển thị Patch cục bộ & mẫu.`
+          );
+          refreshAllViews();
           return false;
         }
       }
 
-      function startRestSyncPolling() {
-        if (restPollTimerId !== null) {
-          clearInterval(restPollTimerId);
-          restPollTimerId = null;
+      function startSdkSyncPolling() {
+        if (sdkPollTimerId !== null) {
+          clearInterval(sdkPollTimerId);
+          sdkPollTimerId = null;
         }
-        restPollTimerId = setInterval(() => {
-          if (navigator.onLine && authInstance?.currentUser) {
-            fetchPatchesViaRestApi(true);
+        sdkPollTimerId = setInterval(() => {
+          if (navigator.onLine && dbInstance) {
+            fetchPatchesViaSdk(true);
           }
-        }, REST_POLL_INTERVAL_MS);
+        }, SDK_POLL_INTERVAL_MS);
       }
 
       function connectFirebaseRealtime() {
@@ -2157,34 +2114,7 @@
             unsubscribeFirestore = onSnapshot(
               q,
               (snapshot) => {
-                const items = [];
-                let idx = 0;
-                snapshot.forEach((docSnap) => {
-                  const data = docSnap.data() || {};
-                  const safeTheme = THEME_LABELS[data.theme] ? data.theme : 'crimson';
-                  const slot =
-                    typeof data.slotIndex === 'number' && data.slotIndex >= 0 && data.slotIndex < TREE_ANCHOR_SLOTS.length
-                      ? data.slotIndex
-                      : idx % TREE_ANCHOR_SLOTS.length;
-                  const resolvedSender = String(data.sender || data.name || 'Ẩn danh').slice(0, 32);
-
-                  items.push({
-                    id: docSnap.id,
-                    sender: resolvedSender,
-                    mood: String(data.mood || 'Gửi lời vỗ về').slice(0, 40),
-                    message: String(data.message || '').slice(0, 220),
-                    theme: safeTheme,
-                    icon: data.icon || '⭐',
-                    createdAtText: formatCreatedAt(data.createdAt, data.createdAtClient),
-                    createdAtMs: extractCreatedAtMs(data.createdAt, idx + 1),
-                    slotIndex: slot,
-                    isLocalOnly: false,
-                  });
-                  idx += 1;
-                });
-
-                items.sort((a, b) => a.createdAtMs - b.createdAtMs);
-                remotePatches = items;
+                remotePatches = mapSnapshotToPatches(snapshot);
                 setSyncStatus('online');
                 refreshAllViews();
               },
@@ -2203,16 +2133,16 @@
           onAuthStateChanged(authInstance, (user) => {
             if (user) {
               startRealtimeListener();
-              startRestSyncPolling();
-              fetchPatchesViaRestApi(true);
+              startSdkSyncPolling();
+              fetchPatchesViaSdk(true);
             }
           });
 
           signInAnonymously(authInstance)
             .then(() => {
               startRealtimeListener();
-              startRestSyncPolling();
-              fetchPatchesViaRestApi(true);
+              startSdkSyncPolling();
+              fetchPatchesViaSdk(true);
             })
             .catch((authErr) => {
               console.error('Lỗi đăng nhập ẩn danh Firebase:', authErr);
